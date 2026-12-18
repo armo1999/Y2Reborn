@@ -5,6 +5,7 @@
 //! Engineering detail is never placed here; it belongs to `diagnostics`.
 mod library;
 mod radio;
+mod spotify;
 use crate::{
     components::output_label, BluetoothDeviceView, Item, NetworkView, RowKind, Ui, WifiStatus,
 };
@@ -216,6 +217,9 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::Radio => radio::radio_menu(ui, m.navigation.filter == crate::RADIO_INTERNET),
         Screen::RadioStations => radio::radio_stations(ui),
         Screen::RadioCategories => radio::radio_categories(ui),
+        Screen::Spotify => spotify::spotify_menu(ui),
+        Screen::SpotifyList => spotify::spotify_list(ui),
+        Screen::SpotifyTracks => spotify::spotify_tracks(ui),
         Screen::RadioInfo => radio::radio_info(ui),
         Screen::Bluetooth if m.navigation.filter == BT_CODECS => Page::rows(codec_rows(ui, m)),
         Screen::Bluetooth => radio_firmware(m, "Bluetooth").unwrap_or_else(|| bluetooth(ui, m)),

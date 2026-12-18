@@ -376,6 +376,27 @@ pub struct ShareView {
     pub error: Option<String>,
 }
 
+/// Spotify as its screens show it (`reborn_platform::spotify`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpotifyView {
+    /// This build or a storage carries the app's details (`Spotify/spotify.json`).
+    pub available: bool,
+    /// The signed-in account's name.
+    pub user: Option<String>,
+    /// A sign-in in progress: the address its QR code holds.
+    pub signin: Option<String>,
+    /// Playlists, Liked Songs or a search's results.
+    pub items: Vec<reborn_core::spotify::SpotifyItem>,
+    /// The opened playlist or album, and its songs.
+    pub opened: Option<reborn_core::spotify::SpotifyItem>,
+    pub tracks: Vec<reborn_core::spotify::SpotifyItem>,
+    pub loading: bool,
+    pub error: Option<String>,
+    /// What Spotify plays here now: "Song · Artist".
+    pub now: Option<String>,
+    pub last_request: Option<reborn_core::spotify::SpotifyRequest>,
+}
+
 /// The filter of `Screen::Radio` that shows the internet stations' menu below Radio's two kinds.
 pub const RADIO_INTERNET: &str = "Internet Radio";
 
@@ -489,6 +510,7 @@ pub struct Ui {
     pub bluetooth: BluetoothView,
     pub radio: RadioView,
     pub lastfm: LastFmView,
+    pub spotify: SpotifyView,
     pub share: ShareView,
     pub pairing: Option<String>,
     pub pairing_focus: usize,
@@ -521,6 +543,7 @@ pub struct Ui {
     /// The last station search, offered again when reopened (a library
     /// search starts empty, #44).
     radio_query: String,
+    spotify_query: String,
     catalog: std::cell::RefCell<catalog::Catalog>,
     /// Accent colour taken from the current cover (0 = the default accent).
     pub accent: u32,
@@ -777,6 +800,7 @@ fn route(key: &str) -> Option<Screen> {
         "maintenance" => Screen::Maintenance,
         "diagnostics" => Screen::Diagnostics,
         "radio" => Screen::Radio,
+        "spotify" => Screen::Spotify,
         "lastfm" => Screen::LastFm,
         "error_reports" => Screen::ErrorReports,
         _ => return None,

@@ -1,0 +1,510 @@
+//! Spotify on the player: the Spotify screens' requests, the sign-in page, and Now Playing while
+//! librespot plays here.
+//!
+//! Web API calls block, so each runs in a worker and answers through a channel; answers to older
+//! list requests are dropped. Playing is two steps: the Web API is asked to play on the device
+//! librespot announces, then the queue gets one radio-like entry (`SPOTIFY_URL`) whose decoder
+//! reads librespot's sound (`playback.rs`). Pausing, or playing anything else, pauses Spotify too,
+//! so librespot does not keep playing into nothing.
+use crate::*;
+use reborn_core::spotify::{SpotifyItem, SpotifyRequest, SPOTIFY_URL};
+use reborn_platform::spotify::{self, Client, Error, Playing, SignIn};
+use std::cell::RefCell;
+use std::sync::mpsc::{channel, Receiver, Sender};
+
+/// How often Now Playing asks what Spotify plays.
+const POLL_EVERY: Duration = Duration::from_secs(3);
+/// How long the sign-in code stays on screen.
+const SIGN_IN_FOR: Duration = Duration::from_secs(10 * 60);
+
+enum Reply {
+    Items(u64, Result<Vec<SpotifyItem>, Error>),
+    Tracks(u64, Result<Vec<SpotifyItem>, Error>),
+    Started(Result<(), Error>),
+    Playing(Result<Option<Playing>, Error>),
+    Name(String),
+    /// A pause, resume, next or previous that failed.
+    Control(Error),
+}
+
+struct State {
+    started: bool,
+    client: Option<Arc<Mutex<Client>>>,
+    signin: Option<(SignIn, Instant)>,
+    replies: (Sender<Reply>, Receiver<Reply>),
+    sequence: u64,
+    /// Spotify played through Reborn at the last tick.
+    active: bool,
+    /// The next start is the play request's own: no resume needed.
+    just_played: bool,
+    polling: bool,
+    next_poll: Option<Instant>,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            started: false,
+            client: None,
+            signin: None,
+            replies: channel(),
+            sequence: 0,
+            active: false,
+            just_played: false,
+            polling: false,
+            next_poll: None,
+        }
+    }
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+/// The station Spotify plays as (its picture: the song's album cover).
+fn station(image: &str) -> reborn_core::RadioStation {
+    reborn_core::RadioStation {
+        name: "Spotify".into(),
+        url: SPOTIFY_URL.into(),
+        favicon: image.into(),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn is_spotify(track: &Track) -> bool {
+    track.is_radio() && track.path.as_os_str() == SPOTIFY_URL
+}
+
+impl Runtime {
+    fn spotify_client(&self) -> Option<Arc<Mutex<Client>>> {
+        STATE.with_borrow(|s| s.client.clone())
+    }
+
+    /// Run `work` with the client in a worker; its answer arrives as a `Reply`.
+    fn spotify_spawn(
+        &self,
+        name: &str,
+        work: impl FnOnce(&mut Client) -> Reply + Send + 'static,
+    ) -> Result<(), String> {
+        let client = self.spotify_client().ok_or("Sign in to Spotify first")?;
+        let reply = STATE.with_borrow(|s| s.replies.0.clone());
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                let answer = {
+                    let mut client = client.lock().unwrap_or_else(|e| e.into_inner());
+                    work(&mut client)
+                };
+                let _ = reply.send(answer);
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    /// The app's details and a saved sign-in, read once.
+    fn spotify_start(&mut self) {
+        if STATE.with_borrow(|s| s.started) {
+            return;
+        }
+        let config = spotify::config(&self.storage_roots());
+        let path = spotify::tokens_path(&self.root);
+        self.ui.spotify.available = config.is_some();
+        let client = config
+            .zip(spotify::load_tokens(&path))
+            .map(|(config, tokens)| {
+                self.ui.spotify.user = Some(if tokens.name.is_empty() {
+                    "Signed in".into()
+                } else {
+                    tokens.name.clone()
+                });
+                Arc::new(Mutex::new(Client::new(config, tokens, path)))
+            });
+        STATE.with_borrow_mut(|s| {
+            s.started = true;
+            s.client = client;
+        });
+    }
+
+    pub(crate) fn spotify(&mut self, request: SpotifyRequest) -> Result<(), String> {
+        self.spotify_start();
+        match request {
+            SpotifyRequest::SignIn => {
+                // The details may have been copied since the player started.
+                let config = spotify::config(&self.storage_roots())
+                    .ok_or("Copy Spotify/spotify.json to Internal Storage first")?;
+                if !self.ui.online() {
+                    return Err("Connect to Wi-Fi to sign in".into());
+                }
+                let signin = SignIn::start(config, "/usr/bin/curl".into())
+                    .map_err(|e| format!("Couldn't start the sign-in: {e}"))?;
+                self.ui.spotify.available = true;
+                self.ui.spotify.signin = Some(signin.address.clone());
+                STATE.with_borrow_mut(|s| s.signin = Some((signin, Instant::now())));
+                self.log.emit(
+                    Level::Info,
+                    "spotify",
+                    "signin_started",
+                    "Spotify sign-in started",
+                    None,
+                    json!({}),
+                );
+            }
+            SpotifyRequest::CancelSignIn => {
+                STATE.with_borrow_mut(|s| s.signin = None);
+                self.ui.spotify.signin = None;
+            }
+            SpotifyRequest::SignOut => {
+                if self.model.current().is_some_and(is_spotify) {
+                    self.spotify_control("spotify-pause", Client::pause);
+                }
+                spotify::forget_tokens(&spotify::tokens_path(&self.root))
+                    .map_err(|e| format!("Couldn't sign out: {e}"))?;
+                STATE.with_borrow_mut(|s| s.client = None);
+                self.ui.spotify.user = None;
+                self.ui.spotify.items.clear();
+                self.ui.spotify.tracks.clear();
+                self.ui.flash("Signed out of Spotify");
+            }
+            SpotifyRequest::Playlists | SpotifyRequest::Liked | SpotifyRequest::Search(_) => {
+                let sequence = STATE.with_borrow_mut(|s| {
+                    s.sequence += 1;
+                    s.sequence
+                });
+                self.spotify_spawn("spotify-list", move |c| {
+                    Reply::Items(
+                        sequence,
+                        match request {
+                            SpotifyRequest::Playlists => c.playlists(),
+                            SpotifyRequest::Liked => c.liked(),
+                            SpotifyRequest::Search(text) => c.search(&text),
+                            _ => Ok(vec![]),
+                        },
+                    )
+                })?;
+            }
+            SpotifyRequest::Open(index) => {
+                let item = self
+                    .ui
+                    .spotify
+                    .opened
+                    .clone()
+                    .or_else(|| self.ui.spotify.items.get(index).cloned())
+                    .ok_or("Not found")?;
+                let sequence = STATE.with_borrow_mut(|s| {
+                    s.sequence += 1;
+                    s.sequence
+                });
+                self.spotify_spawn("spotify-open", move |c| {
+                    Reply::Tracks(sequence, c.open(&item))
+                })?;
+            }
+            SpotifyRequest::PlayItem(index) => {
+                // The songs of the list from this one on (albums and playlists skipped).
+                let songs: Vec<&SpotifyItem> = self
+                    .ui
+                    .spotify
+                    .items
+                    .iter()
+                    .filter(|i| i.is_track())
+                    .collect();
+                let chosen = self.ui.spotify.items.get(index).ok_or("Not found")?;
+                let offset = songs.iter().position(|s| s.uri == chosen.uri).unwrap_or(0);
+                let uris = songs.iter().map(|s| s.uri.clone()).collect();
+                self.spotify_play(uris, None, offset)?;
+            }
+            SpotifyRequest::PlayTrack(index) => {
+                let opened = self.ui.spotify.opened.clone().ok_or("Not found")?;
+                // By the song's address: the list leaves out what Spotify can't play here.
+                let song = self
+                    .ui
+                    .spotify
+                    .tracks
+                    .get(index)
+                    .ok_or("Not found")?
+                    .uri
+                    .clone();
+                self.spotify_play(vec![song], Some(opened.uri), 0)?;
+            }
+            SpotifyRequest::PlayAll => {
+                let opened = self.ui.spotify.opened.clone().ok_or("Not found")?;
+                self.spotify_play(vec![], Some(opened.uri), 0)?;
+            }
+        }
+        self.dirty.mark_render();
+        Ok(())
+    }
+
+    /// Ask Spotify to play on this player; the sound starts when it answers.
+    fn spotify_play(
+        &mut self,
+        uris: Vec<String>,
+        context: Option<String>,
+        offset: usize,
+    ) -> Result<(), String> {
+        if !self.ui.online() {
+            return Err("Connect to Wi-Fi to play Spotify".into());
+        }
+        // Up to 100 songs go with one request, starting with the chosen one.
+        let uris: Vec<String> = uris.into_iter().skip(offset).take(100).collect();
+        self.spotify_spawn("spotify-play", move |c| {
+            let result = c.device().and_then(|device| match device {
+                Some(device) => c.play(&device, &uris, context.as_deref()),
+                None => Err(Error::Spotify(404, "No device".into())),
+            });
+            Reply::Started(result)
+        })?;
+        self.ui.flash("Starting Spotify…");
+        Ok(())
+    }
+
+    /// Spotify plays on this player now: one radio-like entry whose sound is librespot's.
+    fn spotify_listen(&mut self) -> Result<(), String> {
+        self.save_book();
+        let entry = station("");
+        self.model.replace_queue(vec![Track::radio(&entry)], 0)?;
+        self.model.set_source("Spotify", None);
+        self.radio_live = None;
+        self.radio_list.clear();
+        self.radio_current = None;
+        self.ui.radio.now = Some(entry);
+        self.ui.radio.set_song(None);
+        self.radio_art = None;
+        self.radio_art_pending = None;
+        self.art = false;
+        STATE.with_borrow_mut(|s| {
+            s.just_played = true;
+            s.next_poll = Some(Instant::now() + Duration::from_secs(1));
+        });
+        self.load()?;
+        self.log.emit(
+            Level::Info,
+            "spotify",
+            "started",
+            "Spotify started",
+            None,
+            json!({}),
+        );
+        Ok(())
+    }
+
+    fn spotify_control(&self, name: &str, op: fn(&mut Client) -> Result<(), Error>) {
+        let _ = self.spotify_spawn(name, move |c| match op(c) {
+            Ok(()) => Reply::Name(String::new()),
+            Err(e) => Reply::Control(e),
+        });
+    }
+
+    /// Next or Previous while Spotify plays: Spotify's own.
+    pub(crate) fn spotify_skip(&mut self, delta: i32) -> bool {
+        if !self.model.current().is_some_and(is_spotify) {
+            return false;
+        }
+        if delta > 0 {
+            self.spotify_control("spotify-next", Client::skip_next);
+        } else {
+            self.spotify_control("spotify-previous", Client::skip_previous);
+        }
+        STATE.with_borrow_mut(|s| s.next_poll = Some(Instant::now() + Duration::from_millis(800)));
+        true
+    }
+
+    fn spotify_error(&mut self, error: &Error) {
+        if *error == Error::SignedOut {
+            let _ = spotify::forget_tokens(&spotify::tokens_path(&self.root));
+            STATE.with_borrow_mut(|s| s.client = None);
+            self.ui.spotify.user = None;
+        }
+        self.log.emit(
+            Level::Warn,
+            "spotify",
+            "request_failed",
+            &error.message(),
+            None,
+            json!({"kind":format!("{error:?}").split('(').next().unwrap_or("")}),
+        );
+    }
+
+    fn spotify_reply(&mut self, reply: Reply) {
+        let sequence = STATE.with_borrow(|s| s.sequence);
+        match reply {
+            Reply::Items(n, result) | Reply::Tracks(n, result) if n != sequence => {
+                let _ = result;
+            }
+            Reply::Items(_, result) => {
+                self.ui.spotify.loading = false;
+                match result {
+                    Ok(items) => self.ui.spotify.items = items,
+                    Err(e) => {
+                        self.ui.spotify.error = Some(e.message());
+                        self.spotify_error(&e);
+                    }
+                }
+            }
+            Reply::Tracks(_, result) => {
+                self.ui.spotify.loading = false;
+                match result {
+                    Ok(tracks) => self.ui.spotify.tracks = tracks,
+                    Err(e) => {
+                        self.ui.spotify.error = Some(e.message());
+                        self.spotify_error(&e);
+                    }
+                }
+            }
+            Reply::Started(Ok(())) => {
+                if let Err(e) = self.spotify_listen() {
+                    self.ui.flash(e);
+                }
+            }
+            Reply::Started(Err(e)) | Reply::Control(e) => {
+                self.ui.flash(e.message());
+                self.spotify_error(&e);
+            }
+            Reply::Playing(result) => {
+                STATE.with_borrow_mut(|s| s.polling = false);
+                match result {
+                    Ok(Some(playing)) => self.spotify_now(playing),
+                    Ok(None) => {}
+                    Err(e) => self.spotify_error(&e),
+                }
+            }
+            Reply::Name(name) if !name.is_empty() => {
+                self.ui.spotify.user = Some(name.clone());
+                let path = spotify::tokens_path(&self.root);
+                if let Some(mut tokens) = spotify::load_tokens(&path) {
+                    tokens.name = name;
+                    let _ = spotify::save_tokens(&path, &tokens);
+                }
+            }
+            Reply::Name(_) => {}
+        }
+        self.dirty.mark_render();
+    }
+
+    /// The song Spotify plays, on Now Playing and the Spotify menu.
+    fn spotify_now(&mut self, playing: Playing) {
+        if !self.model.current().is_some_and(is_spotify) {
+            return;
+        }
+        let line = format!("{} - {}", playing.artist, playing.title);
+        if self.radio_live.as_deref() != Some(line.as_str()) {
+            self.ui.radio.set_song(Some(&line));
+            self.radio_live = Some(line);
+            self.ui.spotify.now = Some(if playing.artist.is_empty() {
+                playing.title.clone()
+            } else {
+                format!("{} · {}", playing.title, playing.artist)
+            });
+            let position = self.model.queue_position;
+            if let Some(track) = self.model.queue.get_mut(position) {
+                track.title = playing.title.clone();
+                track.artist = playing.artist.clone();
+                track.album = playing.album.clone();
+            }
+            // The album cover becomes the picture, as a station's logo does.
+            if self.ui.radio.now.as_ref().map(|s| s.favicon.as_str()) != Some(&playing.image) {
+                self.ui.radio.now = Some(station(&playing.image));
+                self.radio_art = None;
+                self.radio_art_pending = None;
+                self.art = false;
+            }
+            self.dirty.mark_both();
+        }
+    }
+
+    pub(crate) fn spotify_tick(&mut self) {
+        self.spotify_start();
+        // The sign-in page: done, failed or timed out.
+        let outcome = STATE.with_borrow_mut(|s| match &s.signin {
+            Some((signin, started)) => {
+                if started.elapsed() > SIGN_IN_FOR {
+                    s.signin = None;
+                    Some(Err(Error::Spotify(0, "The sign-in timed out".into())))
+                } else {
+                    let outcome = signin.poll();
+                    if outcome.is_some() {
+                        s.signin = None;
+                    }
+                    outcome
+                }
+            }
+            None => None,
+        });
+        if let Some(outcome) = outcome {
+            self.ui.spotify.signin = None;
+            match outcome {
+                Ok(tokens) => {
+                    let path = spotify::tokens_path(&self.root);
+                    let config = spotify::config(&self.storage_roots());
+                    match (spotify::save_tokens(&path, &tokens), config) {
+                        (Ok(()), Some(config)) => {
+                            let client = Arc::new(Mutex::new(Client::new(config, tokens, path)));
+                            STATE.with_borrow_mut(|s| s.client = Some(client));
+                            self.ui.spotify.user = Some("Signed in".into());
+                            self.ui.flash("Signed in to Spotify");
+                            let _ = self.spotify_spawn("spotify-me", |c| {
+                                Reply::Name(c.me().unwrap_or_default())
+                            });
+                            self.log.emit(
+                                Level::Info,
+                                "spotify",
+                                "signed_in",
+                                "Signed in to Spotify",
+                                None,
+                                json!({}),
+                            );
+                        }
+                        (Err(e), _) => self.ui.flash(format!("Couldn't save the sign-in: {e}")),
+                        (_, None) => self.ui.flash("Spotify's app details went missing"),
+                    }
+                }
+                Err(e) => {
+                    self.ui.spotify.error = Some(e.message());
+                    self.ui.flash(e.message());
+                }
+            }
+            self.dirty.mark_render();
+        }
+        let replies: Vec<Reply> = STATE.with_borrow(|s| s.replies.1.try_iter().collect());
+        for reply in replies {
+            self.spotify_reply(reply);
+        }
+        // Spotify pauses when its sound stops here, and goes on when it plays again.
+        let spotify = self.model.current().is_some_and(is_spotify);
+        let active = spotify
+            && matches!(
+                self.model.playback,
+                PlaybackState::Playing | PlaybackState::Buffering
+            );
+        let (was, just_played) = STATE.with_borrow_mut(|s| {
+            let was = std::mem::replace(&mut s.active, active);
+            let just = s.just_played;
+            if active {
+                s.just_played = false;
+            }
+            (was, just)
+        });
+        if was && !active {
+            self.spotify_control("spotify-pause", Client::pause);
+        } else if active && !was && !just_played {
+            self.spotify_control("spotify-resume", Client::resume);
+        }
+        if !spotify {
+            self.ui.spotify.now = None;
+            return;
+        }
+        let due = STATE.with_borrow(|s| {
+            active && !s.polling && s.next_poll.is_none_or(|t| Instant::now() >= t)
+        });
+        if due {
+            STATE.with_borrow_mut(|s| {
+                s.polling = true;
+                s.next_poll = Some(Instant::now() + POLL_EVERY);
+            });
+            if self
+                .spotify_spawn("spotify-now", |c| Reply::Playing(c.playing()))
+                .is_err()
+            {
+                STATE.with_borrow_mut(|s| s.polling = false);
+            }
+        }
+    }
+}

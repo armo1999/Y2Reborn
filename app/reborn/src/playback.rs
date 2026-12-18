@@ -96,6 +96,17 @@ impl BoundDecoder {
                 _source: Source::Radio(Box::new(stream)),
             });
         }
+        if crate::spotify::is_spotify(track) {
+            // librespot's sound, as WAV through the same decoder.
+            let stream = reborn_platform::spotify::Stream::start()
+                .map_err(|e| format!("Spotify could not start: {e}"))?;
+            let decoder = Decoder::open_stream(stream.reader(), spec, dsp, cancel)
+                .map_err(|e| format!("Spotify could not be played: {e}"))?;
+            return Ok(Self {
+                decoder,
+                _source: Source::Radio(Box::new(stream)),
+            });
+        }
         if track.is_radio() {
             let url = track.path.to_string_lossy();
             let stream = reborn_platform::radio::Stream::start(&url)

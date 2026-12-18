@@ -235,6 +235,83 @@ impl Ui {
         }
     }
 
+    pub(crate) fn spotify_select(&mut self, m: &mut AppModel, key: &str) -> Effect {
+        use reborn_core::spotify::SpotifyRequest;
+        let list = |m: &mut AppModel, ui: &mut Self, title: &str, request: SpotifyRequest| {
+            ui.spotify.items.clear();
+            ui.spotify.loading = true;
+            ui.spotify.error = None;
+            ui.spotify.last_request = Some(request.clone());
+            Self::go(m, Screen::SpotifyList, title);
+            Effect::Spotify(request)
+        };
+        let index = |prefix: &str| {
+            key.strip_prefix(prefix)
+                .and_then(|i| i.parse::<usize>().ok())
+        };
+        match key {
+            "spotify_signin" => {
+                self.spotify.error = None;
+                Effect::Spotify(SpotifyRequest::SignIn)
+            }
+            "spotify_signin_cancel" => Effect::Spotify(SpotifyRequest::CancelSignIn),
+            "spotify_signout" => Effect::Spotify(SpotifyRequest::SignOut),
+            "spotify_playlists" => list(m, self, "Playlists", SpotifyRequest::Playlists),
+            "spotify_liked" => list(m, self, "Liked Songs", SpotifyRequest::Liked),
+            "spotify_search" => {
+                self.keyboard = Some(keyboard::Keyboard::new(
+                    keyboard::Purpose::SpotifySearch,
+                    self.spotify_query.clone(),
+                ));
+                Effect::None
+            }
+            "spotify_now" => {
+                Self::go(m, Screen::NowPlaying, "");
+                Effect::None
+            }
+            "spotify_back" => {
+                Self::back(m);
+                Effect::None
+            }
+            "spotify_retry" => match self.spotify.last_request.clone() {
+                Some(request) => {
+                    self.spotify.loading = true;
+                    self.spotify.error = None;
+                    Effect::Spotify(request)
+                }
+                None => Effect::None,
+            },
+            "spotify_play_all" => {
+                Self::go(m, Screen::NowPlaying, "");
+                Effect::Spotify(SpotifyRequest::PlayAll)
+            }
+            _ => {
+                if let Some(i) = index("spotify_open:") {
+                    let Some(item) = self.spotify.items.get(i).cloned() else {
+                        return Effect::None;
+                    };
+                    self.spotify.opened = Some(item.clone());
+                    self.spotify.tracks.clear();
+                    self.spotify.loading = true;
+                    self.spotify.error = None;
+                    self.spotify.last_request = Some(SpotifyRequest::Open(i));
+                    Self::go(m, Screen::SpotifyTracks, &item.name);
+                    return Effect::Spotify(SpotifyRequest::Open(i));
+                }
+                if let Some(i) = index("spotify_item:").filter(|&i| i < self.spotify.items.len()) {
+                    Self::go(m, Screen::NowPlaying, "");
+                    return Effect::Spotify(SpotifyRequest::PlayItem(i));
+                }
+                if let Some(i) = index("spotify_track:").filter(|&i| i < self.spotify.tracks.len())
+                {
+                    Self::go(m, Screen::NowPlaying, "");
+                    return Effect::Spotify(SpotifyRequest::PlayTrack(i));
+                }
+                Effect::None
+            }
+        }
+    }
+
     /// Settings rows that change a value in place: one Select, one step.
     pub(crate) fn setting(&mut self, m: &mut AppModel, key: &str) -> Option<Effect> {
         Some(match key {

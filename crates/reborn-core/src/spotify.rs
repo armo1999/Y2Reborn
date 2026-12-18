@@ -55,10 +55,12 @@ pub enum SpotifyRequest {
     Playlists,
     Liked,
     Search(String),
-    /// Open the playlist or album at this index of the list on screen.
+    /// Open the playlist or album at this index of the list (Playlists, Liked Songs, a search).
     Open(usize),
-    /// Play the song at this index of the list on screen (and the rest of the list after it).
-    Play(usize),
-    /// Play a playlist or album from its first song.
+    /// Play the song at this index of the list, and its other songs after it.
+    PlayItem(usize),
+    /// Play the opened playlist's or album's song at this index, and the rest after it.
+    PlayTrack(usize),
+    /// Play the opened playlist or album from its first song.
     PlayAll,
 }

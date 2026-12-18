@@ -33,6 +33,8 @@ impl Runtime {
         if let Some(result) = self.book_step(delta > 0) {
             result?;
         // A station has no next track: the next station of its list.
+        } else if self.spotify_skip(delta) {
+            // Spotify's own next or previous song.
         } else if self.model.current().is_some_and(Track::is_radio) {
             self.zap(delta)?;
         // Previous more than 3 s into a song starts it again; a

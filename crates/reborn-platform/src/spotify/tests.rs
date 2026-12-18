@@ -60,7 +60,11 @@ fn config_needs_a_client_id_and_an_https_redirect() {
     .unwrap();
     let c = config_at(&path).unwrap();
     assert_eq!(c.device_name, "Y2");
-    fs::write(&path, r#"{"client_id":"short","redirect_uri":"https://a.b/c"}"#).unwrap();
+    fs::write(
+        &path,
+        r#"{"client_id":"short","redirect_uri":"https://a.b/c"}"#,
+    )
+    .unwrap();
     assert_eq!(config_at(&path), None);
     fs::write(
         &path,
@@ -75,7 +79,12 @@ fn config_needs_a_client_id_and_an_https_redirect() {
         r#"{"client_id":"0123456789abcdef0123456789abcdef","redirect_uri":"https://a.b/c","device_name":"Pocket"}"#,
     )
     .unwrap();
-    assert_eq!(super::config(&[root.clone()]).unwrap().device_name, "Pocket");
+    assert_eq!(
+        super::config(std::slice::from_ref(&root))
+            .unwrap()
+            .device_name,
+        "Pocket"
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -147,16 +156,23 @@ fn play_sends_uris_or_a_context() {
     let root = dir("play");
     let curl = fake_curl(&root, "", 204);
     let mut c = client(&root, &curl);
-    c.play("dev1", &["spotify:track:a".into()], None, 0).unwrap();
+    c.play("dev1", &["spotify:track:a".into()], None).unwrap();
     let stdin = fs::read_to_string(root.join("stdin")).unwrap();
-    assert!(stdin.contains(r#"\"uris\":[\"spotify:track:a\"]"#), "{stdin}");
+    assert!(
+        stdin.contains(r#"\"uris\":[\"spotify:track:a\"]"#),
+        "{stdin}"
+    );
     let argv = fs::read_to_string(root.join("argv")).unwrap();
     assert!(argv.contains("-X PUT"));
     assert!(argv.contains("/me/player/play?device_id=dev1"));
-    c.play("dev1", &[], Some("spotify:album:x"), 3).unwrap();
+    c.play("dev1", &["spotify:track:b".into()], Some("spotify:album:x"))
+        .unwrap();
     let stdin = fs::read_to_string(root.join("stdin")).unwrap();
-    assert!(stdin.contains(r#"\"context_uri\":\"spotify:album:x\""#), "{stdin}");
-    assert!(stdin.contains(r#"\"position\":3"#), "{stdin}");
+    assert!(
+        stdin.contains(r#"\"context_uri\":\"spotify:album:x\""#),
+        "{stdin}"
+    );
+    assert!(stdin.contains(r#"\"uri\":\"spotify:track:b\""#), "{stdin}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -286,7 +302,10 @@ fn sign_in_page_sends_the_phone_to_spotify_and_takes_the_code() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let tokens = tokens.unwrap().unwrap();
-    assert_eq!((tokens.access.as_str(), tokens.refresh.as_str()), ("AT", "RT"));
+    assert_eq!(
+        (tokens.access.as_str(), tokens.refresh.as_str()),
+        ("AT", "RT")
+    );
     let stdin = fs::read_to_string(root.join("stdin")).unwrap();
     assert!(stdin.contains("grant_type=authorization_code&code=C"));
     assert!(stdin.contains("code_verifier="));

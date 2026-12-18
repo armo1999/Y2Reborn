@@ -399,7 +399,13 @@ impl Client {
         let mut next = Some(first.to_owned());
         while let Some(url) = next.take() {
             let page = self.call("GET", &url, None)?;
-            out.extend(page["items"].as_array().into_iter().flatten().filter_map(&pick));
+            out.extend(
+                page["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(&pick),
+            );
             if out.len() >= MAX_ROWS {
                 out.truncate(MAX_ROWS);
                 break;
@@ -483,19 +489,22 @@ impl Client {
             .map(str::to_owned))
     }
 
-    /// Play songs (`uris`), or a playlist or album (`context`) from `offset`, on `device`.
+    /// Play songs (`uris`) on `device`; with a playlist or album (`context`), play that from
+    /// its song `uris[0]`, or from its first song.
     pub fn play(
         &mut self,
         device: &str,
         uris: &[String],
         context: Option<&str>,
-        offset: usize,
     ) -> Result<(), Error> {
-        let body = match context {
-            Some(context) => serde_json::json!({
-                "context_uri": context, "offset": {"position": offset}
+        let body = match (context, uris.first()) {
+            (Some(context), Some(first)) => serde_json::json!({
+                "context_uri": context, "offset": {"uri": first}
             }),
-            None => serde_json::json!({"uris": uris, "offset": {"position": offset}}),
+            (Some(context), None) => serde_json::json!({
+                "context_uri": context, "offset": {"position": 0}
+            }),
+            (None, _) => serde_json::json!({"uris": uris}),
         };
         let path = format!("/me/player/play?device_id={}", form_encode(device));
         self.call("PUT", &path, Some(&body)).map(|_| ())
@@ -507,10 +516,10 @@ impl Client {
     pub fn resume(&mut self) -> Result<(), Error> {
         self.call("PUT", "/me/player/play", None).map(|_| ())
     }
-    pub fn next(&mut self) -> Result<(), Error> {
+    pub fn skip_next(&mut self) -> Result<(), Error> {
         self.call("POST", "/me/player/next", None).map(|_| ())
     }
-    pub fn previous(&mut self) -> Result<(), Error> {
+    pub fn skip_previous(&mut self) -> Result<(), Error> {
         self.call("POST", "/me/player/previous", None).map(|_| ())
     }
 
@@ -624,10 +633,7 @@ pub fn album(v: &Value) -> Option<SpotifyItem> {
 
 pub fn playlist(v: &Value) -> Option<SpotifyItem> {
     let mut item = base(v, SpotifyKind::Playlist)?;
-    item.detail = v["owner"]["display_name"]
-        .as_str()
-        .unwrap_or("")
-        .to_owned();
+    item.detail = v["owner"]["display_name"].as_str().unwrap_or("").to_owned();
     // `tracks` became `items` in February 2026; either carries the total.
     let total = v["items"]["total"]
         .as_u64()

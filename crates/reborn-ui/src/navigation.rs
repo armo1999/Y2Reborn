@@ -52,6 +52,8 @@ impl Ui {
                 | Screen::Radio
                 | Screen::RadioStations
                 | Screen::RadioCategories
+                | Screen::SpotifyList
+                | Screen::SpotifyTracks
         )
     }
 

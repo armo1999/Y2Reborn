@@ -118,9 +118,9 @@ impl SignIn {
         match self.result.try_recv() {
             Ok(outcome) => Some(outcome),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err(super::Error::Offline(
-                "sign-in page stopped".into(),
-            ))),
+            Err(TryRecvError::Disconnected) => {
+                Some(Err(super::Error::Offline("sign-in page stopped".into())))
+            }
         }
     }
 }
@@ -141,5 +141,11 @@ fn page(out: &mut std::net::TcpStream, text: &str) {
          <title>Y2Reborn</title><body style=\"font:18px system-ui;margin:40px;text-align:center\">\
          <p>{escaped}</p>"
     );
-    http::answer(out, "200 OK", "text/html; charset=utf-8", body.as_bytes(), &[]);
+    http::answer(
+        out,
+        "200 OK",
+        "text/html; charset=utf-8",
+        body.as_bytes(),
+        &[],
+    );
 }

@@ -50,6 +50,9 @@ pub fn screen(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interacti
         Screen::SettingsLibrary if !ui.share.address.is_empty() => {
             share_code(c, ui, &page, focus, interactive)
         }
+        Screen::Spotify if ui.spotify.signin.is_some() => {
+            spotify_code(c, ui, &page, focus, interactive)
+        }
         Screen::Customize if m.navigation.filter == crate::fast_scrolling::FAST_SCROLLING => {
             crate::fast_scrolling::draw(c, ui, m, &page, focus, interactive)
         }
@@ -90,6 +93,30 @@ fn sign_in_code(c: &mut Canvas, ui: &Ui, page: &Page, focus: usize, interactive:
         236.,
         "Sign in to Last.fm",
         &text,
+        page,
+        interactive && focus == 0,
+    );
+}
+
+/// Spotify's sign-in: the player's own address as a QR code; the phone goes on to Spotify.
+fn spotify_code(c: &mut Canvas, ui: &Ui, page: &Page, focus: usize, interactive: bool) {
+    let Some(url) = &ui.spotify.signin else {
+        return;
+    };
+    let lines = [
+        ("1  On the same Wi-Fi, point", Face::R13, color::MUTED),
+        ("   your phone's camera here.", Face::R13, color::MUTED),
+        ("2  Sign in to Spotify and", Face::R13, color::MUTED),
+        ("   tap Agree.", Face::R13, color::MUTED),
+        ("3  This page continues", Face::R13, color::MUTED),
+        ("   by itself.", Face::R13, color::MUTED),
+    ];
+    code_page(
+        c,
+        crate::qr::encode(url.as_bytes()),
+        208.,
+        "Sign in to Spotify",
+        &lines,
         page,
         interactive && focus == 0,
     );
@@ -425,6 +452,7 @@ pub(crate) fn hero_mark(m: &AppModel) -> components::Mark {
         Screen::Radio | Screen::RadioStations | Screen::RadioCategories | Screen::RadioInfo => {
             Mark::Icon(Icon::Broadcast)
         }
+        Screen::Spotify | Screen::SpotifyList | Screen::SpotifyTracks => Mark::Icon(Icon::Note),
         _ => Mark::Icon(Icon::Info),
     }
 }

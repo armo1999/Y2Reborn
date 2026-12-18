@@ -24,9 +24,9 @@ pub use saver::{BatterySaver, SAVER_BRIGHTNESS, SAVER_PERCENT, SAVER_TIMEOUT_SEC
 mod screens;
 pub use screens::Screen;
 pub mod scrobble;
-pub mod spotify;
 mod sleep;
 pub mod sort;
+pub mod spotify;
 pub mod whats_new;
 mod zones;
 pub use names::{joined_names, split_artists, split_genres};
@@ -1613,6 +1613,7 @@ pub enum Effect {
     WifiDisconnect,
     StopPlayback,
     Radio(RadioRequest),
+    Spotify(spotify::SpotifyRequest),
     Playlist(Box<PlaylistRequest>),
     LastFm(LastFmRequest),
     SetScrobbleLog(bool),

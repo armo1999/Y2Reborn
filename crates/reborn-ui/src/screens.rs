@@ -123,6 +123,10 @@ fn native_screen(
         Screen::Radio | Screen::RadioStations | Screen::RadioCategories | Screen::RadioInfo => {
             crate::views_radio::screen(c, ui, m, tracks, interactive)
         }
+        // Spotify's sign-in: the player's address as a QR code.
+        Screen::Spotify if ui.spotify.signin.is_some() => {
+            views_settings::screen(c, ui, m, tracks, interactive)
+        }
         // Wi-Fi Share's address and code: a page with a QR code, like the Last.fm sign-in.
         Screen::SettingsLibrary if !ui.share.address.is_empty() => {
             views_settings::screen(c, ui, m, tracks, interactive)
@@ -170,6 +174,9 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::RadioStations => keys!("radio_stations"),
         Screen::RadioCategories => keys!("radio_categories"),
         Screen::RadioInfo => keys!("radio_info"),
+        Screen::Spotify => keys!("spotify"),
+        Screen::SpotifyList => keys!("spotify_list"),
+        Screen::SpotifyTracks => keys!("spotify_tracks"),
         Screen::Playlists => &["playlists", "list"],
         Screen::Playlist => &["playlist", "list"],
         Screen::Bluetooth => keys!("bluetooth"),
@@ -505,10 +512,7 @@ fn skinned_overlays(
             }
             None => {
                 let at = c.draw.len();
-                let rows: Vec<SheetRow> = rows
-                    .iter()
-                    .map(SheetRow::from_item)
-                    .collect();
+                let rows: Vec<SheetRow> = rows.iter().map(SheetRow::from_item).collect();
                 if *dialog {
                     components::dialog(c, title, body, &rows, *focus, *danger);
                 } else {
@@ -654,10 +658,7 @@ fn modal(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
     let (title, body) = ui.modal_copy(m);
     let rows = ui.modal_rows_public(m, tracks);
     let focus = m.navigation.modal_focus.min(rows.len().saturating_sub(1));
-    let sheet: Vec<SheetRow> = rows
-        .iter()
-        .map(SheetRow::from_item)
-        .collect();
+    let sheet: Vec<SheetRow> = rows.iter().map(SheetRow::from_item).collect();
     match &m.navigation.modal {
         Some(Modal::Confirm(action)) => {
             let danger = crate::confirm_is_danger(*action);
@@ -824,6 +825,9 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::RadioStations => "Stations".into(),
         Screen::RadioCategories => "Radio".into(),
         Screen::RadioInfo => "Station Info".into(),
+        Screen::Spotify => "Spotify".into(),
+        Screen::SpotifyList | Screen::SpotifyTracks if !filter.is_empty() => filter.to_owned(),
+        Screen::SpotifyList | Screen::SpotifyTracks => "Spotify".into(),
         Screen::Playlists => "Playlists".into(),
         Screen::Playlist => std::path::Path::new(filter)
             .file_stem()

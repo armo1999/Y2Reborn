@@ -7,8 +7,8 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 pub const FIFO: &str = "/run/reborn/spotify.pcm";
@@ -60,9 +60,69 @@ pub fn ensure_fifo(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The one reader of the FIFO, for the life of the player once Spotify played: librespot never
+/// finds the FIFO without a reader (its write would fail and the service restart), and what it
+/// writes while no `Stream` listens (the moments before Spotify pauses) is dropped.
+struct Keeper {
+    /// The decoder's pipe and the stream's number, while a `Stream` listens.
+    out: Mutex<Option<(u64, File)>>,
+    next: AtomicU64,
+}
+
+static KEEPERS: Mutex<Vec<(PathBuf, &'static Keeper)>> = Mutex::new(vec![]);
+
+fn keeper(path: &Path) -> io::Result<&'static Keeper> {
+    let mut all = KEEPERS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, k)) = all.iter().find(|(p, _)| p == path) {
+        return Ok(k);
+    }
+    ensure_fifo(path)?;
+    // Read and write: the FIFO then always has a writer (this end), so a read never sees
+    // end-of-file between librespot's songs.
+    let fifo = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)?;
+    let k: &'static Keeper = Box::leak(Box::new(Keeper {
+        out: Mutex::new(None),
+        next: AtomicU64::new(1),
+    }));
+    std::thread::Builder::new()
+        .name("spotify-pcm".into())
+        .spawn(move || pump(fifo, k))?;
+    all.push((path.to_owned(), k));
+    Ok(k)
+}
+
+fn pump(mut fifo: File, k: &Keeper) {
+    let mut buffer = vec![0u8; 16 * 1024];
+    loop {
+        match fifo.read(&mut buffer) {
+            Ok(0) => std::thread::sleep(Duration::from_millis(10)),
+            Ok(n) => {
+                let mut out = k.out.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((_, file)) = out.as_mut() {
+                    if file.write_all(&buffer[..n]).is_err() {
+                        *out = None; // the decoder is gone
+                    }
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => std::thread::sleep(Duration::from_millis(500)),
+        }
+    }
+}
+
+/// Spotify's sound for one decoder: a WAV head, then whatever librespot writes.
 pub struct Stream {
-    read: OwnedFd,
-    stop: Arc<AtomicBool>,
+    /// Taken first when dropped: a write the keeper is blocked in then fails at once.
+    read: Option<OwnedFd>,
+    keeper: &'static Keeper,
+    id: u64,
 }
 
 impl Stream {
@@ -71,7 +131,7 @@ impl Stream {
     }
 
     pub fn start_at(path: PathBuf) -> io::Result<Self> {
-        ensure_fifo(&path)?;
+        let keeper = keeper(&path)?;
         let mut fds = [0; 2];
         // SAFETY: `fds` has room for the two descriptors pipe2 writes.
         if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
@@ -79,56 +139,28 @@ impl Stream {
         }
         // SAFETY: both descriptors were just created and are owned here alone.
         let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
-        let stop = Arc::new(AtomicBool::new(false));
-        let running = stop.clone();
-        std::thread::Builder::new()
-            .name("spotify-pcm".into())
-            .spawn(move || pump(&path, File::from(write), &running))?;
-        Ok(Self { read, stop })
+        let mut write = File::from(write);
+        write.write_all(&wav_header(RATE, 2, 16))?;
+        let id = keeper.next.fetch_add(1, Ordering::Relaxed);
+        *keeper.out.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, write));
+        Ok(Self {
+            read: Some(read),
+            keeper,
+            id,
+        })
     }
 
     pub fn reader(&self) -> BorrowedFd<'_> {
-        self.read.as_fd()
+        self.read.as_ref().expect("open until dropped").as_fd()
     }
 }
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
-
-/// Copy the FIFO into the decoder's pipe until the stream is dropped or the decoder goes.
-///
-/// The FIFO is held open for reading and writing: it then always has a writer (this end), so a
-/// read never sees end-of-file between librespot's songs, and librespot never finds it without a
-/// reader (which would fail its write). librespot writes whole frames.
-fn pump(path: &Path, mut out: File, stop: &AtomicBool) {
-    if out.write_all(&wav_header(RATE, 2, 16)).is_err() {
-        return;
-    }
-    let fifo = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path);
-    let Ok(mut fifo) = fifo else {
-        return;
-    };
-    let mut buffer = vec![0u8; 16 * 1024];
-    while !stop.load(Ordering::Relaxed) {
-        match fifo.read(&mut buffer) {
-            Ok(0) => std::thread::sleep(Duration::from_millis(10)),
-            Ok(n) => {
-                if out.write_all(&buffer[..n]).is_err() {
-                    return; // the decoder is gone
-                }
-            }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(_) => return,
+        drop(self.read.take());
+        let mut out = self.keeper.out.lock().unwrap_or_else(|e| e.into_inner());
+        if out.as_ref().is_some_and(|(id, _)| *id == self.id) {
+            *out = None;
         }
     }
 }

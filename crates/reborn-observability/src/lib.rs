@@ -45,6 +45,7 @@ pub const SUBSYSTEMS: &[&str] = &[
     "clock",
     "platform",
     "lastfm",
+    "spotify",
     "scrobble",
     "books",
     "video",

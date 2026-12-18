@@ -260,6 +260,10 @@ impl Runtime {
         if self.fm_tick() {
             return;
         }
+        // Spotify's song line is `spotify_tick`'s.
+        if self.model.current().is_some_and(crate::spotify::is_spotify) {
+            return;
+        }
         let radio = self.model.current().is_some_and(Track::is_radio);
         if !radio {
             if self.ui.radio.now.take().is_some() {

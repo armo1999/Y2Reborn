@@ -598,6 +598,22 @@ impl Ui {
                         Self::go(m, Screen::RadioStations, &title);
                         Effect::Radio(RadioRequest::Search(text))
                     }
+                    Purpose::SpotifySearch => {
+                        if text.chars().count() < 2 {
+                            self.flash("Type at least two letters");
+                            return Effect::None;
+                        }
+                        self.keyboard = None;
+                        self.spotify_query = text.clone();
+                        let title = format!("“{text}”");
+                        let request = reborn_core::spotify::SpotifyRequest::Search(text);
+                        self.spotify.items.clear();
+                        self.spotify.loading = true;
+                        self.spotify.error = None;
+                        self.spotify.last_request = Some(request.clone());
+                        Self::go(m, Screen::SpotifyList, &title);
+                        Effect::Spotify(request)
+                    }
                     Purpose::LibrarySearch => {
                         if text.is_empty() {
                             self.flash("Type a name to search for");

@@ -85,6 +85,12 @@ pub enum Screen {
     Search,
     /// One station's details (logo, country, language, genres, format).
     RadioInfo,
+    /// Spotify: sign-in, Search, Playlists, Liked Songs.
+    Spotify,
+    /// A list of Spotify songs, playlists or albums (its title is in the navigation filter).
+    SpotifyList,
+    /// The songs of a Spotify playlist or album (its name is in the navigation filter).
+    SpotifyTracks,
     /// Every playlist file, Favorites first.
     Playlists,
     /// Settings > Last.fm: sign-in, scrobbling and the scrobbler log.

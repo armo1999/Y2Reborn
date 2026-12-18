@@ -742,6 +742,9 @@ pub const LAYOUTS: &[&str] = &[
     "radio_stations",
     "radio_categories",
     "radio_info",
+    "spotify",
+    "spotify_list",
+    "spotify_tracks",
     // Overlays.
     "sheet",
     "dialog",
