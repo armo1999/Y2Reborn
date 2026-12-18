@@ -353,6 +353,7 @@ fn pinned_music_lists_stand_after_music_on_home() {
             "Radio",
             "Spotify",
             "Snake",
+            "Gym",
             "Search",
             "Settings"
         ]
@@ -395,6 +396,7 @@ fn home_menu_switches_pin_and_unpin_from_library() {
             "home_show:radio",
             "home_show:spotify",
             "home_show:snake",
+            "home_show:gym",
             "home_show:search"
         ]
     );
@@ -453,13 +455,23 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
     ] {
         m.settings.show_on_home(key, false);
     }
-    assert_eq!(keys(&m), ["now_playing", "spotify", "snake", "settings"]);
+    assert_eq!(
+        keys(&m),
+        ["now_playing", "spotify", "snake", "gym", "settings"]
+    );
     assert_eq!(summary(&mut m), "4 hidden");
     // Pinned lists still stand on Home without Music.
     m.settings.pin_home("albums", true);
     assert_eq!(
         keys(&m),
-        ["now_playing", "albums", "spotify", "snake", "settings"]
+        [
+            "now_playing",
+            "albums",
+            "spotify",
+            "snake",
+            "gym",
+            "settings"
+        ]
     );
     assert_eq!(summary(&mut m), "1 added, 4 hidden");
     let quads = ui.draw(&m, &tracks, false);
@@ -476,6 +488,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "radio",
             "spotify",
             "snake",
+            "gym",
             "settings"
         ]
     );
@@ -508,6 +521,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "radio",
             "spotify",
             "snake",
+            "gym",
             "search",
             "settings"
         ]
@@ -546,7 +560,7 @@ fn back_to_home_after_a_home_menu_change_keeps_the_place_focused() {
     }
     assert_eq!(m.screen, Screen::Home);
     assert_eq!(home(&ui, &m)[m.navigation.focus], "settings");
-    assert_eq!(home(&ui, &m).len(), 9);
+    assert_eq!(home(&ui, &m).len(), 10);
 }
 
 /// The library plus "Momo", three 60-s parts in a Hörbücher folder.
@@ -1155,6 +1169,7 @@ fn root_is_a_small_music_player_menu() {
             "Radio",
             "Spotify",
             "Snake",
+            "Gym",
             "Search",
             "Settings"
         ]
@@ -4547,8 +4562,8 @@ fn home_rows_keep_their_places_when_another_is_chosen() {
 fn home_with_many_places_scrolls_and_its_marker_fits_its_row() {
     let ui = radios();
     let m = full_home();
-    assert_eq!(ui.rows(&m, &m.library.tracks).len(), 13);
-    for focus in 0..13 {
+    assert_eq!(ui.rows(&m, &m.library.tracks).len(), 14);
+    for focus in 0..14 {
         let mut m = m.clone();
         m.navigation.focus = focus;
         let quads = ui.draw(&m, &m.library.tracks, false);
@@ -4592,11 +4607,12 @@ fn home_with_many_places_scrolls_and_its_marker_fits_its_row() {
     let (text, veil) = below(&m);
     assert!(text > 0 && veil > 0, "{text} {veil}");
     let mut end = m.clone();
-    end.navigation.focus = 12;
+    end.navigation.focus = 13;
     assert_eq!(below(&end), (0, 0), "the last window has nothing below");
     let mut few = app(Screen::Home);
     few.settings.show_on_home("spotify", false);
     few.settings.show_on_home("snake", false);
+    few.settings.show_on_home("gym", false);
     assert!(ui.rows(&few, &few.library.tracks).len() <= 6);
     assert_eq!(below(&few), (0, 0));
 }
@@ -9685,15 +9701,15 @@ fn home_menu_moves_a_place_and_home_follows_its_order() {
         m.navigation.modal.is_none(),
         "no menu: the place is carried"
     );
-    for _ in 0..12 {
+    for _ in 0..13 {
         ui.model_action(&mut m, Action::WheelClockwise(1));
     }
     assert_eq!(
-        keys(&ui, &m)[12],
+        keys(&ui, &m)[13],
         "home_show:music",
         "drawn at its new place"
     );
-    assert_eq!(m.navigation.focus, 12);
+    assert_eq!(m.navigation.focus, 13);
     let Effect::SetHomeOrder(order) = ui.model_action(&mut m, Action::Select) else {
         panic!("Select places it");
     };
@@ -9711,6 +9727,7 @@ fn home_menu_moves_a_place_and_home_follows_its_order() {
             "radio",
             "spotify",
             "snake",
+            "gym",
             "search",
             "music",
             "settings"

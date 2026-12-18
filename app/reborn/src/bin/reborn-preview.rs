@@ -1834,6 +1834,71 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.snake.score = 12;
         ui.snake.best = 31;
     });
+    let gym_files = |ui: &mut Ui| {
+        let templates = reborn_ui::gym_data::parse_templates(
+            "[Push]\nIncline Bench Press (Barbell) x3\nChest Dip (Assisted) x3\nCable Fly x3\n\
+             [Pull]\nDeadlift x3\nLat Pulldown x3\n[Legs]\nSquat x4\nLeg Press x3\n",
+        );
+        let history = reborn_ui::gym_data::parse_history(
+            "date,time,workout,exercise,set,weight_kg,reps\n\
+             2026-12-15,17:40,Push,Incline Bench Press (Barbell),1,40,10\n\
+             2026-12-15,17:40,Push,Incline Bench Press (Barbell),2,45,7\n\
+             2026-12-15,17:40,Push,Incline Bench Press (Barbell),3,45,6\n\
+             2026-12-15,17:40,Push,Chest Dip (Assisted),1,-30,8\n\
+             2026-12-15,17:40,Push,Chest Dip (Assisted),2,-30,8\n\
+             2026-12-16,18:05,Pull,Deadlift,1,100,5\n",
+        );
+        ui.gym.set_files(templates, history);
+    };
+    case!("93-gym-workouts", at(Screen::Gym, ""), move |ui, _| {
+        gym_files(ui);
+    });
+    case!("93b-gym-empty", at(Screen::Gym, ""), |_, _| {});
+    case!("93c-gym-workout", at(Screen::Gym, ""), move |ui, _| {
+        gym_files(ui);
+        let w = reborn_ui::gym::start(
+            &ui.gym.templates[0].clone(),
+            &ui.gym.history,
+            "2026-12-18".into(),
+            "17:38".into(),
+        );
+        ui.gym.resume(w);
+        if let Some(w) = ui.gym.workout.as_mut() {
+            w.exercises[0].sets[0].done = true;
+            w.exercises[0].sets[1].set.weight = 4750;
+            w.exercises[0].sets[1].touched = true;
+        }
+        ui.gym.focus = 1;
+        let set = ui.gym.workout.as_ref().unwrap().exercises[0].sets[1];
+        ui.gym.editing = Some((reborn_ui::gym::Field::Weight, set));
+    });
+    case!(
+        "93d-gym-workout-finish",
+        at(Screen::Gym, ""),
+        move |ui, _| {
+            gym_files(ui);
+            let w = reborn_ui::gym::start(
+                &ui.gym.templates[0].clone(),
+                &ui.gym.history,
+                "2026-12-18".into(),
+                "17:38".into(),
+            );
+            ui.gym.resume(w);
+            if let Some(w) = ui.gym.workout.as_mut() {
+                for ex in &mut w.exercises {
+                    for s in &mut ex.sets {
+                        s.done = true;
+                    }
+                }
+            }
+            ui.gym.focus = ui.gym.row_count() - 2;
+        }
+    );
+    case!("93e-gym-edit", at(Screen::Gym, ""), move |ui, _| {
+        gym_files(ui);
+        ui.gym.view = reborn_ui::gym::View::Edit(0);
+        ui.gym.focus = 2;
+    });
     case!("61-radio-no-wifi", at(Screen::Radio, ""), |ui, _| ui
         .radio
         .online =

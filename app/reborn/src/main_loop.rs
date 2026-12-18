@@ -864,6 +864,7 @@ impl MainLoop {
         self.periodic(rt);
         rt.lyrics_tick();
         rt.snake_tick();
+        rt.gym_tick();
         self.render(rt);
         self.wait(rt);
         ControlFlow::Continue(())

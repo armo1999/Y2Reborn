@@ -520,6 +520,13 @@ impl Ui {
                         self.keyboard = None;
                         self.playlist_named(tracks, &purpose, text)
                     }
+                    purpose @ (Purpose::GymWorkout(_) | Purpose::GymExercise(..)) => {
+                        match self.gym.typed(&purpose, text) {
+                            Ok(()) => self.keyboard = None,
+                            Err(note) => self.flash(note),
+                        }
+                        Effect::None
+                    }
                     Purpose::DeviceName => {
                         // Empty puts back the standard name; the keyboard keeps to the limit.
                         if text.len() > keyboard::DEVICE_NAME_MAX_BYTES {

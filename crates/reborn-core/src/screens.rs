@@ -93,6 +93,8 @@ pub enum Screen {
     SpotifyTracks,
     /// The Snake game.
     Snake,
+    /// Gym: workout templates and the workout being logged.
+    Gym,
     /// Every playlist file, Favorites first.
     Playlists,
     /// Settings > Last.fm: sign-in, scrobbling and the scrobbler log.

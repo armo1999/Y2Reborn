@@ -36,6 +36,9 @@ pub use playlists_ui::{is_favorites as playlists_is_favorites, PlaylistsView};
 mod actions;
 mod context_menus;
 mod drawing;
+pub mod gym;
+pub mod gym_data;
+mod gym_draw;
 mod navigation;
 mod rows;
 mod screens;
@@ -538,6 +541,7 @@ pub struct Ui {
     pub lastfm: LastFmView,
     pub spotify: SpotifyView,
     pub snake: snake::Game,
+    pub gym: gym::Gym,
     pub share: ShareView,
     pub pairing: Option<String>,
     pub pairing_focus: usize,
@@ -829,6 +833,7 @@ fn route(key: &str) -> Option<Screen> {
         "radio" => Screen::Radio,
         "spotify" => Screen::Spotify,
         "snake" => Screen::Snake,
+        "gym" => Screen::Gym,
         "lastfm" => Screen::LastFm,
         "error_reports" => Screen::ErrorReports,
         _ => return None,
