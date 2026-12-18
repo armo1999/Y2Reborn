@@ -265,7 +265,9 @@ pub(crate) fn skin_layout<'s>(
 ) -> Option<(&'static str, &'s [skin::Node], Option<Page>)> {
     // The Last.fm sign-in code is Reborn's own drawing in every skin: a
     // generic page layout would show its text without the code.
-    if m.screen == Screen::LastFm && ui.lastfm.approval.is_some() {
+    if (m.screen == Screen::LastFm && ui.lastfm.approval.is_some())
+        || (m.screen == Screen::Spotify && ui.spotify.signin.is_some())
+    {
         return None;
     }
     // So is Wi-Fi Share's address with its code, and the drawing of the player's buttons.
