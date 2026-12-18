@@ -413,6 +413,12 @@ impl Runtime {
         if !self.model.current().is_some_and(is_spotify) {
             return;
         }
+        self.ui.spotify.clock = Some(reborn_ui::SpotifyClock {
+            progress_ms: playing.progress_ms,
+            duration_ms: playing.duration_ms,
+            at: Instant::now(),
+        });
+        self.dirty.mark_render();
         let line = format!("{} - {}", playing.artist, playing.title);
         if self.radio_live.as_deref() != Some(line.as_str()) {
             self.ui.radio.set_song(Some(&line));
@@ -551,10 +557,21 @@ impl Runtime {
             }
             (was, just)
         });
+        // Soloist pauses and goes on itself first: the Web API's resume can start the song over.
         if was && !active {
-            self.spotify_control("spotify-pause", Client::pause);
+            self.spotify_control("spotify-pause", |c| {
+                if spotify::speaker::soloist() && spotify::speaker::soloist_ctl("pause").is_ok() {
+                    return Ok(());
+                }
+                c.pause()
+            });
         } else if active && !was && !just_played {
-            self.spotify_control("spotify-resume", Client::resume);
+            self.spotify_control("spotify-resume", |c| {
+                if spotify::speaker::soloist() && spotify::speaker::soloist_ctl("play").is_ok() {
+                    return Ok(());
+                }
+                c.resume()
+            });
         }
         if !spotify {
             self.ui.spotify.now = None;

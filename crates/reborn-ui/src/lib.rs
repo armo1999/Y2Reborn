@@ -377,6 +377,25 @@ pub struct ShareView {
     pub error: Option<String>,
 }
 
+/// Spotify's song position at a moment, and its length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpotifyClock {
+    pub progress_ms: u64,
+    pub duration_ms: u64,
+    pub at: std::time::Instant,
+}
+impl SpotifyClock {
+    /// The position now, counting on while it plays; never past the song's end.
+    pub fn position(&self, playing: bool) -> u64 {
+        let on = if playing {
+            self.at.elapsed().as_millis() as u64
+        } else {
+            0
+        };
+        (self.progress_ms + on).min(self.duration_ms)
+    }
+}
+
 /// Spotify as its screens show it (`reborn_platform::spotify`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SpotifyView {
@@ -399,6 +418,8 @@ pub struct SpotifyView {
     pub error: Option<String>,
     /// What Spotify plays here now: "Song · Artist".
     pub now: Option<String>,
+    /// Where Spotify's song is, as last asked: Now Playing counts on from it.
+    pub clock: Option<SpotifyClock>,
     pub last_request: Option<reborn_core::spotify::SpotifyRequest>,
 }
 

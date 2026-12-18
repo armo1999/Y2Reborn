@@ -193,10 +193,16 @@ pub fn now_playing(
 
     // Progress: a wave while music plays, laid flat when paused (Beta 7.2).
     // A book shows its chapter's progress.
-    let (position, length) = match &book {
-        Some(b) => (b.elapsed(ui.shown_position(m)), b.chapter_ms),
-        None => (ui.shown_position(m), t.duration_ms),
+    // Spotify comes as a station, but its song has a length: shown as a song's.
+    let clock = ui.spotify.clock.filter(|c| {
+        radio && c.duration_ms > 0 && t.path.as_os_str() == reborn_core::spotify::SPOTIFY_URL
+    });
+    let (position, length) = match (&book, clock) {
+        (Some(b), _) => (b.elapsed(ui.shown_position(m)), b.chapter_ms),
+        (None, Some(clock)) => (clock.position(playing), clock.duration_ms),
+        (None, None) => (ui.shown_position(m), t.duration_ms),
     };
+    let radio = radio && clock.is_none();
     let (x0, x1) = (26., WIDTH - 26.);
     let amp = ui.ease("np:wave", None, if playing { 3.6 } else { 0. }, 6., 0.02);
     let phase = if ui.ui_motion {
