@@ -5,7 +5,7 @@
 //! plain HTTP to the home network, and lets in whoever knows the six-digit code on the player's
 //! screen. It touches the storages' music folders and nothing else.
 mod files;
-mod http;
+pub(crate) mod http;
 
 use self::http::Request;
 use serde_json::json;

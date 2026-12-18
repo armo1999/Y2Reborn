@@ -24,6 +24,7 @@ pub use saver::{BatterySaver, SAVER_BRIGHTNESS, SAVER_PERCENT, SAVER_TIMEOUT_SEC
 mod screens;
 pub use screens::Screen;
 pub mod scrobble;
+pub mod spotify;
 mod sleep;
 pub mod sort;
 pub mod whats_new;

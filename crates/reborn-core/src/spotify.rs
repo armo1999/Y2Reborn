@@ -1,0 +1,64 @@
+//! Spotify as the screens and the player speak of it: what a list row is (a song, playlist or
+//! album from Spotify's Web API) and what the Spotify screens ask for. The sound itself arrives
+//! like a radio station's (`SPOTIFY_URL`), from librespot on the player.
+use serde::{Deserialize, Serialize};
+
+/// The address of the one "station" Spotify plays through: librespot's sound.
+pub const SPOTIFY_URL: &str = "spotify:connect";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpotifyKind {
+    #[default]
+    Track,
+    Playlist,
+    Album,
+}
+
+/// One row of a Spotify list.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpotifyItem {
+    pub kind: SpotifyKind,
+    /// `spotify:track:…`, `spotify:playlist:…`, `spotify:album:…`.
+    pub uri: String,
+    pub id: String,
+    pub name: String,
+    /// Artists of a song or an album, owner of a playlist.
+    pub detail: String,
+    /// A song's album; a list's number of songs as text.
+    pub extra: String,
+    /// The smallest picture's https address, empty without one.
+    pub image: String,
+    pub duration_ms: u64,
+}
+impl SpotifyItem {
+    /// One line under the name: "Artist · Album", "Owner · 42 songs".
+    pub fn summary(&self) -> String {
+        match (self.detail.is_empty(), self.extra.is_empty()) {
+            (false, false) => format!("{} · {}", self.detail, self.extra),
+            (false, true) => self.detail.clone(),
+            (true, false) => self.extra.clone(),
+            (true, true) => String::new(),
+        }
+    }
+    pub fn is_track(&self) -> bool {
+        self.kind == SpotifyKind::Track
+    }
+}
+
+/// What the Spotify screens ask the player for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpotifyRequest {
+    /// Show the sign-in code (starts the little sign-in page on the player).
+    SignIn,
+    CancelSignIn,
+    SignOut,
+    Playlists,
+    Liked,
+    Search(String),
+    /// Open the playlist or album at this index of the list on screen.
+    Open(usize),
+    /// Play the song at this index of the list on screen (and the rest of the list after it).
+    Play(usize),
+    /// Play a playlist or album from its first song.
+    PlayAll,
+}
