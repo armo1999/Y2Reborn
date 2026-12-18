@@ -14,6 +14,16 @@ use std::time::Duration;
 pub const FIFO: &str = "/run/reborn/spotify.pcm";
 pub const RATE: u32 = 44_100;
 
+/// Bits per sample in the FIFO: librespot writes 16; Soloist's PulseAudio (Y2Linux
+/// `soloist.pa`) writes 32, so 24-bit lossless songs pass whole.
+pub fn bits() -> u16 {
+    if super::speaker::soloist() {
+        32
+    } else {
+        16
+    }
+}
+
 pub fn fifo() -> PathBuf {
     std::env::var("REBORN_SPOTIFY_FIFO")
         .map(PathBuf::from)
@@ -64,8 +74,9 @@ pub fn ensure_fifo(path: &Path) -> io::Result<()> {
 /// finds the FIFO without a reader (its write would fail and the service restart), and what it
 /// writes while no `Stream` listens (the moments before Spotify pauses) is dropped.
 struct Keeper {
-    /// The decoder's pipe and the stream's number, while a `Stream` listens.
-    out: Mutex<Option<(u64, File)>>,
+    /// The decoder's pipe, the stream's number and its frame size (bytes), while a `Stream`
+    /// listens; a new one starts at a frame's start.
+    out: Mutex<Option<(u64, File, usize, bool)>>,
     next: AtomicU64,
 }
 
@@ -97,13 +108,24 @@ fn keeper(path: &Path) -> io::Result<&'static Keeper> {
 
 fn pump(mut fifo: File, k: &Keeper) {
     let mut buffer = vec![0u8; 16 * 1024];
+    // Bytes read so far: where frames start (the writers write whole frames from the start).
+    let mut total: u64 = 0;
     loop {
         match fifo.read(&mut buffer) {
             Ok(0) => std::thread::sleep(Duration::from_millis(10)),
             Ok(n) => {
+                let before = total;
+                total += n as u64;
                 let mut out = k.out.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some((_, file)) = out.as_mut() {
-                    if file.write_all(&buffer[..n]).is_err() {
+                if let Some((_, file, frame, fresh)) = out.as_mut() {
+                    let skip = if *fresh {
+                        let frame = *frame as u64;
+                        ((frame - before % frame) % frame).min(n as u64) as usize
+                    } else {
+                        0
+                    };
+                    *fresh = false;
+                    if file.write_all(&buffer[skip..n]).is_err() {
                         *out = None; // the decoder is gone
                     }
                 }
@@ -140,9 +162,11 @@ impl Stream {
         // SAFETY: both descriptors were just created and are owned here alone.
         let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
         let mut write = File::from(write);
-        write.write_all(&wav_header(RATE, 2, 16))?;
+        let bits = bits();
+        write.write_all(&wav_header(RATE, 2, bits))?;
         let id = keeper.next.fetch_add(1, Ordering::Relaxed);
-        *keeper.out.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, write));
+        let frame = 2 * usize::from(bits / 8);
+        *keeper.out.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, write, frame, true));
         Ok(Self {
             read: Some(read),
             keeper,
@@ -159,7 +183,7 @@ impl Drop for Stream {
     fn drop(&mut self) {
         drop(self.read.take());
         let mut out = self.keeper.out.lock().unwrap_or_else(|e| e.into_inner());
-        if out.as_ref().is_some_and(|(id, _)| *id == self.id) {
+        if out.as_ref().is_some_and(|(id, ..)| *id == self.id) {
             *out = None;
         }
     }
