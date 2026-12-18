@@ -38,6 +38,39 @@ pub fn linked_in(dir: &Path) -> bool {
     dir.join("credentials.json").is_file() || soloist_in(dir)
 }
 
+/// Spotify Soloist's home on the player (the supervisor's `SOLO`).
+pub const SOLOIST_DIR: &str = "/data/reborn/soloist";
+
+/// Ask the player's own Soloist to skip (`next`, `prev`) through its local control, which skips
+/// within what it plays even where Spotify's Web API answers "Restriction violated".
+pub fn soloist_ctl(command: &str) -> Result<(), String> {
+    let home = Path::new(SOLOIST_DIR);
+    let mut child = std::process::Command::new(home.join("soloist"))
+        .args(["ctl", command, "--data-dir"])
+        .arg(home.join("data"))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(format!("soloist ctl {command}: {status}"))
+            };
+        }
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("soloist ctl {command}: no answer"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// Whether the player plays through Spotify Soloist.
 pub fn soloist() -> bool {
     soloist_in(&dir())

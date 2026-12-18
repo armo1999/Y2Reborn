@@ -315,10 +315,22 @@ impl Runtime {
         if !self.model.current().is_some_and(is_spotify) {
             return false;
         }
+        // Soloist skips itself first: the Web API refuses skips within songs it was given as a
+        // list ("Restriction violated").
         if delta > 0 {
-            self.spotify_control("spotify-next", Client::skip_next);
+            self.spotify_control("spotify-next", |c| {
+                if spotify::speaker::soloist() && spotify::speaker::soloist_ctl("next").is_ok() {
+                    return Ok(());
+                }
+                c.skip_next()
+            });
         } else {
-            self.spotify_control("spotify-previous", Client::skip_previous);
+            self.spotify_control("spotify-previous", |c| {
+                if spotify::speaker::soloist() && spotify::speaker::soloist_ctl("prev").is_ok() {
+                    return Ok(());
+                }
+                c.skip_previous()
+            });
         }
         STATE.with_borrow_mut(|s| s.next_poll = Some(Instant::now() + Duration::from_millis(800)));
         true
