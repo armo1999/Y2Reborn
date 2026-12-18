@@ -4,7 +4,7 @@
 //! waits for it to open again, so one stream lasts as long as Spotify plays here.
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -95,6 +95,8 @@ fn keeper(path: &Path) -> io::Result<&'static Keeper> {
         .write(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)?;
+    // SAFETY: as above, on the FIFO just opened.
+    unsafe { libc::fcntl(fifo.as_raw_fd(), libc::F_SETPIPE_SZ, 1 << 20) };
     let k: &'static Keeper = Box::leak(Box::new(Keeper {
         out: Mutex::new(None),
         next: AtomicU64::new(1),
@@ -106,10 +108,29 @@ fn keeper(path: &Path) -> io::Result<&'static Keeper> {
     Ok(k)
 }
 
+/// Bytes waiting in a pipe and its size, for its write end (`FIONREAD`, `F_GETPIPE_SZ`).
+fn pipe_room(file: &File) -> Option<usize> {
+    let fd = file.as_raw_fd();
+    let mut queued: libc::c_int = 0;
+    // SAFETY: FIONREAD writes one int through the pointer; F_GETPIPE_SZ takes no argument.
+    let (got, size) = unsafe {
+        (
+            libc::ioctl(fd, libc::FIONREAD, &mut queued),
+            libc::fcntl(fd, libc::F_GETPIPE_SZ),
+        )
+    };
+    (got == 0 && size > 0).then(|| (size as usize).saturating_sub(queued.max(0) as usize))
+}
+
+/// Always drain the FIFO: a writer that finds it full stalls (Soloist's PulseAudio froze the
+/// song for seconds at a time when the decoder was slow to read, test of Update 7). What the
+/// decoder has no room for is dropped, whole frames at a time, so the stream stays aligned.
 fn pump(mut fifo: File, k: &Keeper) {
     let mut buffer = vec![0u8; 16 * 1024];
     // Bytes read so far: where frames start (the writers write whole frames from the start).
     let mut total: u64 = 0;
+    // Bytes read for the decoder but not yet a whole frame.
+    let mut carry: Vec<u8> = Vec::with_capacity(64);
     loop {
         match fifo.read(&mut buffer) {
             Ok(0) => std::thread::sleep(Duration::from_millis(10)),
@@ -117,26 +138,44 @@ fn pump(mut fifo: File, k: &Keeper) {
                 let before = total;
                 total += n as u64;
                 let mut out = k.out.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some((_, file, frame, fresh)) = out.as_mut() {
-                    let skip = if *fresh {
-                        let frame = *frame as u64;
-                        ((frame - before % frame) % frame).min(n as u64) as usize
-                    } else {
-                        0
-                    };
-                    *fresh = false;
-                    if file.write_all(&buffer[skip..n]).is_err() {
-                        *out = None; // the decoder is gone
-                    }
+                let Some((_, file, frame, fresh)) = out.as_mut() else {
+                    carry.clear();
+                    continue;
+                };
+                let frame = *frame;
+                let skip = if *fresh {
+                    carry.clear();
+                    let f = frame as u64;
+                    ((f - before % f) % f).min(n as u64) as usize
+                } else {
+                    0
+                };
+                *fresh = false;
+                carry.extend_from_slice(&buffer[skip..n]);
+                let whole = carry.len() / frame * frame;
+                if whole == 0 {
+                    continue;
                 }
+                let fits = pipe_room(file).is_none_or(|room| room >= whole);
+                if fits && file.write_all(&carry[..whole]).is_err() {
+                    *out = None; // the decoder is gone
+                    carry.clear();
+                    continue;
+                }
+                carry.drain(..whole);
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(5));
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             Err(_) => std::thread::sleep(Duration::from_millis(500)),
         }
     }
+}
+
+/// Start reading the FIFO now, before anything plays, so the speaker never finds it full.
+pub fn prime() {
+    let _ = keeper(&fifo());
 }
 
 /// Spotify's sound for one decoder: a WAV head, then whatever librespot writes.
@@ -161,6 +200,9 @@ impl Stream {
         }
         // SAFETY: both descriptors were just created and are owned here alone.
         let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+        // About three seconds of 32-bit sound, so a slow moment in the decoder loses nothing.
+        // SAFETY: F_SETPIPE_SZ on a pipe this function owns; failure keeps the default size.
+        unsafe { libc::fcntl(write.as_raw_fd(), libc::F_SETPIPE_SZ, 1 << 20) };
         let mut write = File::from(write);
         let bits = bits();
         write.write_all(&wav_header(RATE, 2, bits))?;

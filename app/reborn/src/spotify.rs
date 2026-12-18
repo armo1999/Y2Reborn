@@ -108,6 +108,9 @@ impl Runtime {
         if STATE.with_borrow(|s| s.started) {
             return;
         }
+        if spotify::speaker::soloist() {
+            spotify::stream::prime();
+        }
         let config = spotify::config(&self.storage_roots());
         let path = spotify::tokens_path(&self.root);
         self.ui.spotify.available = config.is_some();
