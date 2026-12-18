@@ -76,7 +76,8 @@ Soloist may not be passed on, so it is never in the image: each owner downloads 
 4. Pair once: in the phone's Spotify app (same Wi-Fi), pick **Y2** in the devices list.
 
 A Soloist download stops working 90 days after it was built (the log says so); put a new download
-in the Spotify folder. If the phone never lists the Y2, pair on a computer instead
+in the Spotify folder, then put `soloist-key.txt` in once more (the pairing brings the computer's device ID, and
+Soloist's saved key is tied to the old one). If the phone never lists the Y2, pair on a computer instead
 (`soloist --pair --data-dir soloist-data`) and copy the `soloist-data` folder into the Spotify
 folder.
 
