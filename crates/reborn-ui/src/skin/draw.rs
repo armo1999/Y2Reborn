@@ -87,6 +87,21 @@ struct Row<'a> {
 }
 
 impl Scene<'_> {
+    /// Spotify's song as (position, length) when its length is known: Spotify plays as a
+    /// station, but its songs are shown as songs.
+    fn spotify_song(&self) -> Option<(u64, u64)> {
+        let t = self.m.current().filter(|t| t.is_radio())?;
+        if t.path.as_os_str() != reborn_core::spotify::SPOTIFY_URL {
+            return None;
+        }
+        let clock = self.ui.spotify.clock.filter(|c| c.duration_ms > 0)?;
+        let playing = matches!(
+            self.m.playback,
+            PlaybackState::Playing | PlaybackState::Buffering
+        );
+        Some((clock.position(playing), clock.duration_ms))
+    }
+
     fn paint(&self, p: Paint) -> u32 {
         let c = match p {
             Paint::Fixed(c) => c,
@@ -145,7 +160,7 @@ impl Scene<'_> {
             Flag::Sleep => m.sleep_timer.is_some(),
             Flag::HasStatus => self.page.and_then(|p| p.status.as_ref()).is_some(),
             Flag::HasClock => self.ui.clock(m).is_some(),
-            Flag::Live => m.current().is_some_and(Track::is_radio),
+            Flag::Live => m.current().is_some_and(Track::is_radio) && self.spotify_song().is_none(),
             // The song playing is in Favorites (Reborn's own Now Playing heart).
             Flag::Favorite => m
                 .current()
@@ -289,6 +304,17 @@ impl Scene<'_> {
                 .into_owned()
             }),
             Var::Genre => track(|t| reborn_core::joined_names(&t.genre).into_owned()),
+            Var::Elapsed if self.spotify_song().is_some() => self
+                .spotify_song()
+                .map_or_else(String::new, |(p, _)| components::time(p)),
+            Var::Remaining if self.spotify_song().is_some() => {
+                self.spotify_song().map_or_else(String::new, |(p, l)| {
+                    format!("-{}", components::time(l.saturating_sub(p)))
+                })
+            }
+            Var::Duration if self.spotify_song().is_some() => self
+                .spotify_song()
+                .map_or_else(String::new, |(_, l)| components::time(l)),
             Var::Elapsed => t
                 .map(|_| components::time(m.position_ms))
                 .unwrap_or_default(),
@@ -451,6 +477,9 @@ impl Scene<'_> {
                 .map_or(0., |b| {
                     components::progress(b.elapsed(m.position_ms), b.chapter_ms)
                 }),
+            Level::Progress if self.spotify_song().is_some() => self
+                .spotify_song()
+                .map_or(0., |(p, l)| components::progress(p, l)),
             Level::Progress => m
                 .current()
                 .map(|t| {

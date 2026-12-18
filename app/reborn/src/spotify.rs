@@ -263,7 +263,20 @@ impl Runtime {
         // Up to 100 songs go with one request, starting with the chosen one.
         let uris: Vec<String> = uris.into_iter().skip(offset).take(100).collect();
         self.spotify_spawn("spotify-play", move |c| {
-            let result = c.device().and_then(|device| match device {
+            // Soloist drops off Spotify's device list once another player takes over or it
+            // sits idle; ask it to sign back in as a speaker, then look again.
+            let mut found = c.device();
+            if matches!(found, Ok(None)) && spotify::speaker::soloist() {
+                let _ = spotify::speaker::soloist_ctl("activate");
+                for _ in 0..8 {
+                    std::thread::sleep(Duration::from_millis(750));
+                    found = c.device();
+                    if !matches!(found, Ok(None)) {
+                        break;
+                    }
+                }
+            }
+            let result = found.and_then(|device| match device {
                 Some(device) => c.play(&device, &uris, context.as_deref()),
                 None => Err(Error::Spotify(404, "No device".into())),
             });
