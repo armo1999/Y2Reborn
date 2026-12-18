@@ -1,0 +1,5 @@
+{
+  "client_id": "PASTE_YOUR_CLIENT_ID_HERE",
+  "redirect_uri": "https://armo1999.github.io/Y2Reborn/spotify-callback.html",
+  "device_name": "Y2"
+}

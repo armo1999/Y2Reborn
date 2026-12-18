@@ -1744,6 +1744,78 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         m.navigation.focus = 1;
     });
     cases.extend(preview_radio::fm_cases(at));
+    // Spotify (fork): menu, sign-in code, lists and an opened playlist.
+    let song = |name: &str, artist: &str, album: &str| reborn_core::spotify::SpotifyItem {
+        kind: reborn_core::spotify::SpotifyKind::Track,
+        uri: format!("spotify:track:{name}"),
+        id: name.into(),
+        name: name.into(),
+        detail: artist.into(),
+        extra: album.into(),
+        ..Default::default()
+    };
+    let list = |name: &str, owner: &str, n: u32| reborn_core::spotify::SpotifyItem {
+        kind: reborn_core::spotify::SpotifyKind::Playlist,
+        uri: format!("spotify:playlist:{name}"),
+        id: "p".into(),
+        name: name.into(),
+        detail: owner.into(),
+        extra: format!("{n} songs"),
+        ..Default::default()
+    };
+    case!("90-spotify-signed-out", at(Screen::Spotify, ""), |ui, _| {
+        ui.spotify.available = true;
+    });
+    case!("90b-spotify-sign-in", at(Screen::Spotify, ""), |ui, _| {
+        ui.spotify.available = true;
+        ui.spotify.signin = Some("http://192.168.1.42:8898/".into());
+    });
+    case!("90c-spotify-menu", at(Screen::Spotify, ""), |ui, m| {
+        ui.spotify.available = true;
+        ui.spotify.user = Some("Armeen".into());
+        ui.spotify.now = Some("Blinding Lights · The Weeknd".into());
+        m.navigation.focus = 1;
+    });
+    case!("90d-spotify-setup", at(Screen::Spotify, ""), |_, _| {});
+    case!(
+        "91-spotify-playlists",
+        at(Screen::SpotifyList, "Playlists"),
+        move |ui, m| {
+            ui.spotify.items = vec![
+                list("Discover Weekly", "Spotify", 30),
+                list("Road Trip", "Armeen", 48),
+                list("Lo-fi Beats", "Spotify", 120),
+            ];
+            m.navigation.focus = 1;
+        }
+    );
+    case!(
+        "91b-spotify-search",
+        at(Screen::SpotifyList, "“weeknd”"),
+        move |ui, m| {
+            ui.spotify.items = vec![
+                song("Blinding Lights", "The Weeknd", "After Hours"),
+                song("Save Your Tears", "The Weeknd", "After Hours"),
+                list("This Is The Weeknd", "Spotify", 50),
+            ];
+            m.navigation.focus = 0;
+        }
+    );
+    case!(
+        "91c-spotify-playlist",
+        at(Screen::SpotifyTracks, "Road Trip"),
+        move |ui, m| {
+            ui.spotify.opened = Some(list("Road Trip", "Armeen", 48));
+            ui.spotify.tracks = vec![
+                song("Midnight City", "M83", "Hurry Up, We're Dreaming"),
+                song("Electric Feel", "MGMT", "Oracular Spectacular"),
+            ];
+            m.navigation.focus = 1;
+        }
+    );
+    case!("91d-spotify-loading", at(Screen::SpotifyList, "Liked Songs"), |ui, _| {
+        ui.spotify.loading = true;
+    });
     case!("61-radio-no-wifi", at(Screen::Radio, ""), |ui, _| ui
         .radio
         .online =

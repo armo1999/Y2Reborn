@@ -1,0 +1,76 @@
+# Spotify on the Y2 (this fork)
+
+This fork adds **Spotify** to Home: Search, Playlists and Liked Songs, browsed with the click wheel
+and played on the Y2 itself (headphones or Bluetooth, with your equalizer).
+
+- Browsing and the play/pause/next commands use Spotify's official **Web API** with your own
+  Spotify developer app.
+- The sound comes from **[librespot](https://github.com/librespot-org/librespot)**, an open-source
+  Spotify Connect receiver that runs on the player. librespot is not made or approved by Spotify,
+  and Spotify's developer terms don't allow it, so use this for yourself only.
+- You need **Spotify Premium**. Spotify's Development Mode allows up to **5 accounts** per app.
+
+## 1. Make your Spotify app (once, on a computer or phone)
+
+1. Open <https://developer.spotify.com/dashboard>, sign in with your Spotify account, and choose
+   **Create app**.
+2. Name and description: anything (for example "My Y2").
+3. **Redirect URI**: `https://armo1999.github.io/Y2Reborn/spotify-callback.html` (press Add).
+4. Tick **Web API**, accept the terms, and **Save**.
+5. Open the app's **Settings** and copy the **Client ID**.
+6. Other people who should use it: **User Management**, add their name and Spotify e-mail.
+
+## 2. Turn on the sign-in page (once)
+
+Spotify only sends the browser back to an `https://` page. This fork's website has a tiny page
+(`site/spotify-callback.html`) that hands the sign-in on to your Y2 on your Wi-Fi.
+
+1. In this repository on GitHub: **Settings → Pages → Source: GitHub Actions**.
+2. The page goes online when `site/` reaches the `main` branch (the "Website" workflow).
+
+## 3. Put your Client ID on the player
+
+1. Copy [`spotify/spotify.example.json`](spotify/spotify.example.json) and name it `spotify.json`.
+2. Replace `PASTE_YOUR_CLIENT_ID_HERE` with your Client ID.
+3. Connect the Y2 by USB (or use Wi-Fi Share) and put it in a folder named **Spotify** on
+   **Internal Storage**: `Spotify/spotify.json`.
+
+`device_name` is the name the Y2 shows in Spotify's device list; keep `Y2` unless you have two.
+
+## 4. Install the Spotify build
+
+Reborn reaches the player only inside a Y2Linux image, so this needs the matching Y2Linux fork
+(`spotify` branch, which adds the librespot service) built as described in Y2Linux's
+`docs/BUILDING.md`, and flashed with SP Flash Tool using `MT6582_preserve_data_scatter.txt`
+(keeps your music and settings). An official Wi-Fi update later replaces this build with the
+standard one, without Spotify.
+
+## 5. Connect and sign in (once)
+
+1. On the Y2: Wi-Fi on.
+2. On your phone, on the same Wi-Fi: open the **Spotify app**, start any song, tap the **devices**
+   icon and choose **Y2**. This signs librespot in (it remembers it). Music now plays on the Y2.
+3. On the Y2: **Home → Spotify → Sign In with Your Phone**, scan the code with the phone's camera,
+   sign in to Spotify and tap **Agree**. The Y2 says "Signed in to Spotify".
+
+Then: **Search**, **Playlists** or **Liked Songs**, press a song to play it. Previous/Next skip
+Spotify songs; Play/Pause pauses Spotify too.
+
+## Good to know
+
+- Spotify shows the songs of your **own** playlists only (a Spotify rule since February 2026).
+  Playlists made by others still play: open one and choose **Play**.
+- A search shows at most 10 songs, 10 albums and 10 playlists (Development Mode limit).
+- Seeking within a Spotify song isn't supported yet.
+- Tokens are kept only on the player (`/data/reborn/state/spotify.json`, readable by root only);
+  librespot's sign-in is in `/data/reborn/librespot`.
+
+## How it fits together
+
+| Part | Where |
+| --- | --- |
+| Web API client, sign-in page, librespot's sound | `crates/reborn-platform/src/spotify/` |
+| Requests, playing, Now Playing | `app/reborn/src/spotify.rs` |
+| Screens | `crates/reborn-ui/src/pages/spotify.rs` |
+| Redirect page | `site/spotify-callback.html` |
+| librespot package and service | Y2Linux `buildroot/package/librespot/` |
