@@ -22,11 +22,13 @@ and played on the Y2 itself (headphones or Bluetooth, with your equalizer).
 
 ## 2. Turn on the sign-in page (once)
 
-Spotify only sends the browser back to an `https://` page. This fork's website has a tiny page
-(`site/spotify-callback.html`) that hands the sign-in on to your Y2 on your Wi-Fi.
+Spotify only sends the browser back to an `https://` page. This fork has a tiny page
+(`docs/spotify-callback.html`) that hands the sign-in on to your Y2 on your Wi-Fi.
 
-1. In this repository on GitHub: **Settings → Pages → Source: GitHub Actions**.
-2. The page goes online when `site/` reaches the `main` branch (the "Website" workflow).
+In this repository on GitHub: **Settings → Pages**, under "Build and deployment" choose
+**Deploy from a branch**, branch **spotify**, folder **/docs**, and **Save**. A minute later
+<https://armo1999.github.io/Y2Reborn/spotify-callback.html> opens (it says the link did not come
+from a Y2 sign-in, which is right when you open it by hand).
 
 ## 3. Put your Client ID on the player
 
