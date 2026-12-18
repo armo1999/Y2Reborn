@@ -29,12 +29,21 @@ fn dir() -> PathBuf {
     std::env::var_os("REBORN_LIBRESPOT_DIR").map_or_else(|| PathBuf::from(DIR), PathBuf::from)
 }
 
-/// Whether librespot holds credentials of its own already.
+/// Whether librespot holds credentials of its own already, or the player plays through Spotify
+/// Soloist (the supervisor leaves `soloist` here then), which pairs from the Spotify app instead.
 pub fn linked() -> bool {
     linked_in(&dir())
 }
 pub fn linked_in(dir: &Path) -> bool {
-    dir.join("credentials.json").is_file()
+    dir.join("credentials.json").is_file() || soloist_in(dir)
+}
+
+/// Whether the player plays through Spotify Soloist.
+pub fn soloist() -> bool {
+    soloist_in(&dir())
+}
+pub fn soloist_in(dir: &Path) -> bool {
+    dir.join("soloist").is_file()
 }
 
 /// Forget the speaker's sign-in (Sign Out); librespot keeps running until the next start.
@@ -210,6 +219,9 @@ mod tests {
         assert!(!linked_in(&dir));
         fs::write(dir.join("credentials.json"), "{}").unwrap();
         assert!(linked_in(&dir));
+        fs::remove_file(dir.join("credentials.json")).unwrap();
+        fs::write(dir.join("soloist"), "").unwrap();
+        assert!(linked_in(&dir) && soloist_in(&dir));
         let _ = fs::remove_dir_all(&dir);
     }
 }

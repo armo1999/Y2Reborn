@@ -151,11 +151,18 @@ impl Error {
             Error::Spotify(403, m) if m.to_lowercase().contains("premium") => {
                 "Playing needs Spotify Premium".into()
             }
-            Error::Spotify(403, _) => {
+            Error::Spotify(403, m) if m.is_empty() => {
                 "Spotify refused: is this account on the app's user list?".into()
             }
+            // Spotify's own words say more than a guess (a refused play reads "Player command
+            // failed: Restriction violated", a missing user "...user may not be registered").
+            Error::Spotify(403, m) => format!("Spotify refused: {m}"),
             Error::Spotify(404, m) if m.contains("evice") => {
-                "The player's Spotify service isn't ready yet".into()
+                if speaker::soloist() {
+                    "Pick Y2 once in your phone's Spotify app".into()
+                } else {
+                    "The player's Spotify service isn't ready yet".into()
+                }
             }
             Error::Spotify(429, _) => "Spotify is busy, try again in a moment".into(),
             Error::Spotify(_, m) if !m.is_empty() => m.clone(),

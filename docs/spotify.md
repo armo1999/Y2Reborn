@@ -5,7 +5,11 @@ and played on the Y2 itself (headphones or Bluetooth, with your equalizer).
 
 - Browsing and the play/pause/next commands use Spotify's official **Web API** with your own
   Spotify developer app.
-- The sound comes from **[librespot](https://github.com/librespot-org/librespot)**, an open-source
+- The sound comes from **[Spotify Soloist](https://developer.spotify.com/documentation/soloist)**,
+  Spotify's own Connect receiver, which you download yourself (see "Spotify Soloist" below).
+  Without it the player falls back to librespot, but Spotify now refuses librespot the keys to its
+  songs, so with librespot songs start and stay silent.
+- The fallback, **[librespot](https://github.com/librespot-org/librespot)**, an open-source
   Spotify Connect receiver that runs on the player. librespot is not made or approved by Spotify,
   and Spotify's developer terms don't allow it, so use this for yourself only.
 - You need **Spotify Premium**. Spotify's Development Mode allows up to **5 accounts** per app.
@@ -57,6 +61,24 @@ standard one, without Spotify.
 
 Then: **Search**, **Playlists** or **Liked Songs**, press a song to play it. Previous/Next skip
 Spotify songs; Play/Pause pauses Spotify too.
+
+## Spotify Soloist (sound on the Y2)
+
+Soloist may not be passed on, so it is never in the image: each owner downloads it.
+
+1. On developer.spotify.com, open **Soloist**, accept the terms, and **generate an API key**.
+   Copy it into a text file named `soloist-key.txt`.
+2. From the Soloist downloads page, download the **Linux ARMv7 (32-bit ARM)** build
+   (`soloist_release_arm32.tar.gz`).
+3. With the Y2 connected to the computer, put both files in **Internal Storage → Spotify**.
+   Within a few seconds the player installs Soloist, saves the key, deletes both files and
+   notes it in `speaker-log.txt`.
+4. Pair once: in the phone's Spotify app (same Wi-Fi), pick **Y2** in the devices list.
+
+A Soloist download stops working 90 days after it was built (the log says so); put a new download
+in the Spotify folder. If the phone never lists the Y2, pair on a computer instead
+(`soloist --pair --data-dir soloist-data`) and copy the `soloist-data` folder into the Spotify
+folder.
 
 ## Good to know
 
