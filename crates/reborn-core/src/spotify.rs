@@ -51,6 +51,8 @@ pub enum SpotifyRequest {
     /// Show the sign-in code (starts the little sign-in page on the player).
     SignIn,
     CancelSignIn,
+    /// Link the player's speaker (librespot) to the account, without Connect's discovery.
+    LinkSpeaker,
     SignOut,
     Playlists,
     Liked,

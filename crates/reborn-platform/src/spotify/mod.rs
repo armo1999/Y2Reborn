@@ -15,6 +15,7 @@
 //! tokens live only in `/data/reborn/state/spotify.json` (0600). Nothing here logs a token.
 pub mod crypto;
 pub mod signin;
+pub mod speaker;
 pub mod stream;
 
 use reborn_core::spotify::{SpotifyItem, SpotifyKind};

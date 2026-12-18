@@ -386,6 +386,10 @@ pub struct SpotifyView {
     pub user: Option<String>,
     /// A sign-in in progress: the address its QR code holds.
     pub signin: Option<String>,
+    /// The sign-in page is at its speaker step (or links the speaker only).
+    pub signin_speaker: bool,
+    /// librespot holds credentials: the Y2 plays as a speaker of this account.
+    pub speaker_linked: bool,
     /// Playlists, Liked Songs or a search's results.
     pub items: Vec<reborn_core::spotify::SpotifyItem>,
     /// The opened playlist or album, and its songs.

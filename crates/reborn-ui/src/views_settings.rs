@@ -103,19 +103,34 @@ fn spotify_code(c: &mut Canvas, ui: &Ui, page: &Page, focus: usize, interactive:
     let Some(url) = &ui.spotify.signin else {
         return;
     };
-    let lines = [
-        ("1  On the same Wi-Fi, point", Face::R13, color::MUTED),
-        ("   your phone's camera here.", Face::R13, color::MUTED),
-        ("2  Sign in to Spotify and", Face::R13, color::MUTED),
-        ("   tap Agree.", Face::R13, color::MUTED),
-        ("3  This page continues", Face::R13, color::MUTED),
-        ("   by itself.", Face::R13, color::MUTED),
-    ];
+    let lines = if ui.spotify.signin_speaker {
+        [
+            ("1  On the same Wi-Fi, point", Face::R13, color::MUTED),
+            ("   your phone's camera here.", Face::R13, color::MUTED),
+            ("2  Follow the steps on the", Face::R13, color::MUTED),
+            ("   phone: Agree, copy, paste.", Face::R13, color::MUTED),
+            ("3  This page continues", Face::R13, color::MUTED),
+            ("   by itself.", Face::R13, color::MUTED),
+        ]
+    } else {
+        [
+            ("1  On the same Wi-Fi, point", Face::R13, color::MUTED),
+            ("   your phone's camera here.", Face::R13, color::MUTED),
+            ("2  Sign in to Spotify and", Face::R13, color::MUTED),
+            ("   tap Agree.", Face::R13, color::MUTED),
+            ("3  This page continues", Face::R13, color::MUTED),
+            ("   by itself.", Face::R13, color::MUTED),
+        ]
+    };
     code_page(
         c,
         crate::qr::encode(url.as_bytes()),
         208.,
-        "Sign in to Spotify",
+        if ui.spotify.signin_speaker {
+            "Link the Y2 Speaker"
+        } else {
+            "Sign in to Spotify"
+        },
         &lines,
         page,
         interactive && focus == 0,

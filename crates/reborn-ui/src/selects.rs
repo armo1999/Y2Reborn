@@ -256,6 +256,7 @@ impl Ui {
             }
             "spotify_signin_cancel" => Effect::Spotify(SpotifyRequest::CancelSignIn),
             "spotify_signout" => Effect::Spotify(SpotifyRequest::SignOut),
+            "spotify_link" => Effect::Spotify(SpotifyRequest::LinkSpeaker),
             "spotify_playlists" => list(m, self, "Playlists", SpotifyRequest::Playlists),
             "spotify_liked" => list(m, self, "Liked Songs", SpotifyRequest::Liked),
             "spotify_search" => {

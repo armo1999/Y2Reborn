@@ -335,3 +335,62 @@ fn stream_turns_the_fifo_into_wav() {
     drop(stream);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn speaker_link_page_takes_the_pasted_address_and_leaves_the_token() {
+    use std::io::{BufRead, BufReader, Write as _};
+    let root = dir("speaker");
+    let curl = fake_curl(
+        &root,
+        r#"{"access_token":"SPEAKER","expires_in":3600}"#,
+        200,
+    );
+    let cache = root.join("librespot");
+    // SAFETY: tests touching REBORN_LIBRESPOT_DIR are this one only.
+    unsafe { std::env::set_var("REBORN_LIBRESPOT_DIR", &cache) };
+    let s = SignIn::start_with(None, true, curl.display().to_string(), 0).unwrap();
+    assert!(s.speaker_only && s.speaker_pending() && !s.linked());
+    let port: u16 = s
+        .address
+        .trim_end_matches('/')
+        .rsplit(':')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let get = |path: &str| {
+        let mut t = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(t, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        BufReader::new(t)
+            .lines()
+            .map(|l| l.unwrap())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let page = get("/");
+    assert!(page.contains("Link the Y2 speaker"));
+    let authorize = page
+        .split("href=\"")
+        .nth(1)
+        .and_then(|r| r.split('"').next())
+        .unwrap()
+        .replace("&amp;", "&");
+    assert!(authorize.contains(speaker::CLIENT_ID));
+    let state = authorize
+        .split('&')
+        .find_map(|p| p.strip_prefix("state="))
+        .unwrap()
+        .to_owned();
+    assert!(get("/link?url=nonsense%20here").contains("doesn"));
+    assert!(!s.linked());
+    let pasted = format!("http%3A%2F%2F127.0.0.1%3A8989%2Flogin%3Fcode%3DCODE%26state%3D{state}");
+    assert!(get(&format!("/link?url={pasted}")).contains("Linked"));
+    assert!(s.linked() && !s.speaker_pending());
+    assert_eq!(
+        fs::read_to_string(cache.join("link-token")).unwrap(),
+        "SPEAKER"
+    );
+    let stdin = fs::read_to_string(root.join("stdin")).unwrap();
+    assert!(stdin.contains("code=CODE"));
+    assert!(stdin.contains(speaker::CLIENT_ID));
+}

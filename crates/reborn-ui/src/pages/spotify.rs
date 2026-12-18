@@ -28,6 +28,13 @@ pub(super) fn spotify_menu(ui: &Ui) -> Page {
         return page;
     };
     let mut rows = vec![];
+    if !s.speaker_linked {
+        rows.push(row(
+            "Link the Y2 Speaker",
+            "spotify_link",
+            "Needed once so songs play here",
+        ));
+    }
     if let Some(now) = &s.now {
         rows.push(row("Now Playing", "spotify_now", now.clone()));
     }

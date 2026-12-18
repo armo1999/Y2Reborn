@@ -39,6 +39,8 @@ struct State {
     just_played: bool,
     polling: bool,
     next_poll: Option<Instant>,
+    /// When the speaker's link was last looked at.
+    speaker_checked: Option<Instant>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -52,6 +54,7 @@ impl Default for State {
             just_played: false,
             polling: false,
             next_poll: None,
+            speaker_checked: None,
         }
     }
 }
@@ -138,6 +141,7 @@ impl Runtime {
                     .map_err(|e| format!("Couldn't start the sign-in: {e}"))?;
                 self.ui.spotify.available = true;
                 self.ui.spotify.signin = Some(signin.address.clone());
+                self.ui.spotify.signin_speaker = false;
                 STATE.with_borrow_mut(|s| s.signin = Some((signin, Instant::now())));
                 self.log.emit(
                     Level::Info,
@@ -148,9 +152,20 @@ impl Runtime {
                     json!({}),
                 );
             }
+            SpotifyRequest::LinkSpeaker => {
+                if !self.ui.online() {
+                    return Err("Connect to Wi-Fi to link the speaker".into());
+                }
+                let signin = SignIn::start_speaker("/usr/bin/curl".into())
+                    .map_err(|e| format!("Couldn't start linking: {e}"))?;
+                self.ui.spotify.signin = Some(signin.address.clone());
+                self.ui.spotify.signin_speaker = true;
+                STATE.with_borrow_mut(|s| s.signin = Some((signin, Instant::now())));
+            }
             SpotifyRequest::CancelSignIn => {
                 STATE.with_borrow_mut(|s| s.signin = None);
                 self.ui.spotify.signin = None;
+                self.ui.spotify.signin_speaker = false;
             }
             SpotifyRequest::SignOut => {
                 if self.model.current().is_some_and(is_spotify) {
@@ -159,6 +174,8 @@ impl Runtime {
                 spotify::forget_tokens(&spotify::tokens_path(&self.root))
                     .map_err(|e| format!("Couldn't sign out: {e}"))?;
                 STATE.with_borrow_mut(|s| s.client = None);
+                spotify::speaker::unlink();
+                self.ui.spotify.speaker_linked = false;
                 self.ui.spotify.user = None;
                 self.ui.spotify.items.clear();
                 self.ui.spotify.tracks.clear();
@@ -412,26 +429,66 @@ impl Runtime {
 
     pub(crate) fn spotify_tick(&mut self) {
         self.spotify_start();
+        let check = STATE.with_borrow_mut(|s| {
+            let due = s
+                .speaker_checked
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(5));
+            if due {
+                s.speaker_checked = Some(Instant::now());
+            }
+            due
+        });
+        if check {
+            let linked = spotify::speaker::linked();
+            if linked != self.ui.spotify.speaker_linked {
+                self.ui.spotify.speaker_linked = linked;
+                self.dirty.mark_render();
+            }
+        }
         // The sign-in page: done, failed or timed out.
         let outcome = STATE.with_borrow_mut(|s| match &s.signin {
             Some((signin, started)) => {
                 if started.elapsed() > SIGN_IN_FOR {
                     s.signin = None;
                     Some(Err(Error::Spotify(0, "The sign-in timed out".into())))
+                } else if signin.linked() {
+                    s.signin = None;
+                    Some(Ok(None))
                 } else {
                     let outcome = signin.poll();
-                    if outcome.is_some() {
+                    // Signed in to the Web API: the page goes on to the speaker's step if any.
+                    if outcome.as_ref().is_some_and(|o| o.is_err())
+                        || (outcome.is_some() && !signin.speaker_pending())
+                    {
                         s.signin = None;
                     }
-                    outcome
+                    outcome.map(|o| o.map(Some))
                 }
             }
             None => None,
         });
+        let still_open = STATE.with_borrow(|s| s.signin.is_some());
         if let Some(outcome) = outcome {
-            self.ui.spotify.signin = None;
+            if still_open {
+                self.ui.spotify.signin_speaker = true;
+            } else {
+                self.ui.spotify.signin = None;
+                self.ui.spotify.signin_speaker = false;
+            }
             match outcome {
-                Ok(tokens) => {
+                Ok(None) => {
+                    self.ui.spotify.speaker_linked = true;
+                    self.ui.flash("Speaker linked");
+                    self.log.emit(
+                        Level::Info,
+                        "spotify",
+                        "speaker_linked",
+                        "Spotify speaker linked",
+                        None,
+                        json!({}),
+                    );
+                }
+                Ok(Some(tokens)) => {
                     let path = spotify::tokens_path(&self.root);
                     let config = spotify::config(&self.storage_roots());
                     match (spotify::save_tokens(&path, &tokens), config) {
