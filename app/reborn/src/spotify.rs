@@ -332,7 +332,7 @@ impl Runtime {
                 c.skip_previous()
             });
         }
-        STATE.with_borrow_mut(|s| s.next_poll = Some(Instant::now() + Duration::from_millis(800)));
+        STATE.with_borrow_mut(|s| s.next_poll = Some(Instant::now() + Duration::from_millis(300)));
         true
     }
 
