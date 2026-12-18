@@ -45,6 +45,7 @@ mod search_flow;
 mod selects;
 mod settings_help;
 pub mod skin;
+pub mod snake;
 mod storage_use;
 mod text;
 pub mod theme;
@@ -511,6 +512,7 @@ pub struct Ui {
     pub radio: RadioView,
     pub lastfm: LastFmView,
     pub spotify: SpotifyView,
+    pub snake: snake::Game,
     pub share: ShareView,
     pub pairing: Option<String>,
     pub pairing_focus: usize,
@@ -801,6 +803,7 @@ fn route(key: &str) -> Option<Screen> {
         "diagnostics" => Screen::Diagnostics,
         "radio" => Screen::Radio,
         "spotify" => Screen::Spotify,
+        "snake" => Screen::Snake,
         "lastfm" => Screen::LastFm,
         "error_reports" => Screen::ErrorReports,
         _ => return None,

@@ -863,6 +863,7 @@ impl MainLoop {
         self.observations(rt);
         self.periodic(rt);
         rt.lyrics_tick();
+        rt.snake_tick();
         self.render(rt);
         self.wait(rt);
         ControlFlow::Continue(())
@@ -2273,6 +2274,11 @@ impl MainLoop {
         };
         let interval = if rt.sleep_fade_near() {
             interval.min(Duration::from_millis(50))
+        } else {
+            interval
+        };
+        let interval = if rt.snake_running() {
+            interval.min(Duration::from_millis(20))
         } else {
             interval
         };

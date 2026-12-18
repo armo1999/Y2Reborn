@@ -73,6 +73,7 @@ fn native_screen(
 ) {
     match m.screen {
         Screen::Lyrics => crate::lyrics::draw(c, ui, m),
+        Screen::Snake => crate::snake::draw(c, ui),
         Screen::WhatsNew => crate::whats_new::draw(c, ui),
         Screen::NowPlaying if m.current().is_some_and(Track::is_video) => {
             if let Some(film) = m.current() {
@@ -148,7 +149,7 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         };
     }
     match m.screen {
-        Screen::Lyrics | Screen::WhatsNew => &[],
+        Screen::Lyrics | Screen::WhatsNew | Screen::Snake => &[],
         Screen::NowPlaying if m.current().is_some() => &["now_playing"],
         Screen::Home => &["home", "list"],
         // Customize > Cover Flow: albums and audiobooks alike (8.36).
@@ -826,6 +827,7 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::RadioCategories => "Radio".into(),
         Screen::RadioInfo => "Station Info".into(),
         Screen::Spotify => "Spotify".into(),
+        Screen::Snake => "Snake".into(),
         Screen::SpotifyList | Screen::SpotifyTracks if !filter.is_empty() => filter.to_owned(),
         Screen::SpotifyList | Screen::SpotifyTracks => "Spotify".into(),
         Screen::Playlists => "Playlists".into(),

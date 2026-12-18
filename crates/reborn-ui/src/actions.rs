@@ -32,6 +32,7 @@ impl Ui {
         let effect = self
             .lyrics_action(m, action)
             .or_else(|| self.whats_new_action(m, action))
+            .or_else(|| self.snake_action(m, action))
             .unwrap_or_else(|| self.action_inner(m, tracks, action));
         if matches!(effect, Effect::AdjustVolume(_)) {
             self.volume_wheel = matches!(

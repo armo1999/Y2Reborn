@@ -20,6 +20,7 @@ mod scrobbling;
 mod share;
 mod skins;
 mod sleep_timer;
+mod snake;
 mod spotify;
 mod video;
 mod views;

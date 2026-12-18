@@ -1813,8 +1813,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 1;
         }
     );
-    case!("91d-spotify-loading", at(Screen::SpotifyList, "Liked Songs"), |ui, _| {
-        ui.spotify.loading = true;
+    case!(
+        "91d-spotify-loading",
+        at(Screen::SpotifyList, "Liked Songs"),
+        |ui, _| {
+            ui.spotify.loading = true;
+        }
+    );
+    case!("92-snake-ready", at(Screen::Snake, ""), |_, _| {});
+    case!("92b-snake-playing", at(Screen::Snake, ""), |ui, _| {
+        let now = std::time::Instant::now();
+        ui.snake.select(now);
+        for i in 0..8u64 {
+            if i == 3 {
+                ui.snake.turn(false);
+            }
+            ui.snake
+                .tick(now + std::time::Duration::from_millis(170 * (i + 1)));
+        }
+        ui.snake.score = 12;
+        ui.snake.best = 31;
     });
     case!("61-radio-no-wifi", at(Screen::Radio, ""), |ui, _| ui
         .radio

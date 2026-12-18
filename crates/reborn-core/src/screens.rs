@@ -91,6 +91,8 @@ pub enum Screen {
     SpotifyList,
     /// The songs of a Spotify playlist or album (its name is in the navigation filter).
     SpotifyTracks,
+    /// The Snake game.
+    Snake,
     /// Every playlist file, Favorites first.
     Playlists,
     /// Settings > Last.fm: sign-in, scrobbling and the scrobbler log.
