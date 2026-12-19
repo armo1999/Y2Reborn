@@ -40,6 +40,7 @@ pub mod gym;
 pub mod gym_data;
 mod gym_draw;
 mod navigation;
+pub mod remote;
 mod rows;
 mod screens;
 mod scrub;
@@ -64,6 +65,7 @@ mod views_playlists;
 mod views_queue;
 mod views_quick;
 mod views_radio;
+mod views_remote;
 mod views_search;
 mod views_settings;
 mod views_storage;
@@ -540,6 +542,7 @@ pub struct Ui {
     pub radio: RadioView,
     pub lastfm: LastFmView,
     pub spotify: SpotifyView,
+    pub remote: remote::RemoteView,
     pub snake: snake::Game,
     pub gym: gym::Gym,
     pub share: ShareView,
@@ -832,6 +835,7 @@ fn route(key: &str) -> Option<Screen> {
         "diagnostics" => Screen::Diagnostics,
         "radio" => Screen::Radio,
         "spotify" => Screen::Spotify,
+        "remote" => Screen::RemoteLibrary,
         "snake" => Screen::Snake,
         "gym" => Screen::Gym,
         "lastfm" => Screen::LastFm,

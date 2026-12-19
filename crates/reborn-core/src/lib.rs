@@ -23,6 +23,7 @@ mod saver;
 pub use saver::{BatterySaver, SAVER_BRIGHTNESS, SAVER_PERCENT, SAVER_TIMEOUT_SECONDS};
 mod screens;
 pub use screens::Screen;
+pub mod remote_library;
 pub mod scrobble;
 mod sleep;
 pub mod sort;
@@ -1614,6 +1615,7 @@ pub enum Effect {
     StopPlayback,
     Radio(RadioRequest),
     Spotify(spotify::SpotifyRequest),
+    RemoteLibrary(remote_library::RemoteRequest),
     Playlist(Box<PlaylistRequest>),
     LastFm(LastFmRequest),
     SetScrobbleLog(bool),
@@ -2003,8 +2005,11 @@ impl AppModel {
             }
             Event::SourceChanged(sources) => {
                 self.sources = sources;
+                // A station or a Remote Library song belongs to no source.
                 if self.current().is_some_and(|t| {
-                    !t.is_radio() && !self.sources.iter().any(|s| s.online && s.id == t.source_id)
+                    !t.is_radio()
+                        && !t.is_remote()
+                        && !self.sources.iter().any(|s| s.online && s.id == t.source_id)
                 }) {
                     self.playback = PlaybackState::Paused;
                     self.invalidate();

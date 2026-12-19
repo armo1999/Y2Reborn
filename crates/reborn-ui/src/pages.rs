@@ -38,7 +38,7 @@ impl Page {
             ..Default::default()
         }
     }
-    fn hero(title: impl Into<String>, body: impl Into<String>) -> Self {
+    pub(crate) fn hero(title: impl Into<String>, body: impl Into<String>) -> Self {
         Self {
             hero: Some(Hero {
                 title: title.into(),
@@ -47,7 +47,7 @@ impl Page {
             ..Default::default()
         }
     }
-    fn with_rows(mut self, rows: Vec<Item>) -> Self {
+    pub(crate) fn with_rows(mut self, rows: Vec<Item>) -> Self {
         self.rows = rows;
         self
     }
@@ -220,6 +220,9 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::Spotify => spotify::spotify_menu(ui),
         Screen::SpotifyList => spotify::spotify_list(ui),
         Screen::SpotifyTracks => spotify::spotify_tracks(ui),
+        Screen::RemoteLibrary => crate::remote::menu(ui, m),
+        Screen::RemoteResults => crate::remote::results(ui),
+        Screen::RemoteAlbum => crate::remote::album(ui),
         Screen::RadioInfo => radio::radio_info(ui),
         Screen::Bluetooth if m.navigation.filter == BT_CODECS => Page::rows(codec_rows(ui, m)),
         Screen::Bluetooth => radio_firmware(m, "Bluetooth").unwrap_or_else(|| bluetooth(ui, m)),

@@ -136,6 +136,7 @@ impl Runtime {
             Effect::CancelDownload => client::abort_download(),
             Effect::Radio(request) => self.radio(request)?,
             Effect::Spotify(request) => self.spotify(request)?,
+            Effect::RemoteLibrary(request) => self.remote_library(request)?,
             Effect::LastFm(request) => self.lastfm_request(request)?,
             Effect::SetScrobbleLog(on) => {
                 self.model.settings.scrobble_log = on;

@@ -608,6 +608,7 @@ impl Ui {
                         Self::go(m, Screen::RadioStations, &title);
                         Effect::Radio(RadioRequest::Search(text))
                     }
+                    Purpose::RemoteSearch => self.remote_search(m, text),
                     Purpose::SpotifySearch => {
                         if text.chars().count() < 2 {
                             self.flash("Type at least two letters");

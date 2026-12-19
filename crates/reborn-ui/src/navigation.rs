@@ -54,6 +54,8 @@ impl Ui {
                 | Screen::RadioCategories
                 | Screen::SpotifyList
                 | Screen::SpotifyTracks
+                | Screen::RemoteResults
+                | Screen::RemoteAlbum
         )
     }
 

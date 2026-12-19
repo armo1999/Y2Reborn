@@ -468,6 +468,9 @@ pub(crate) fn hero_mark(m: &AppModel) -> components::Mark {
             Mark::Icon(Icon::Broadcast)
         }
         Screen::Spotify | Screen::SpotifyList | Screen::SpotifyTracks => Mark::Icon(Icon::Note),
+        Screen::RemoteLibrary | Screen::RemoteResults | Screen::RemoteAlbum => {
+            Mark::Icon(Icon::Vinyl)
+        }
         _ => Mark::Icon(Icon::Info),
     }
 }

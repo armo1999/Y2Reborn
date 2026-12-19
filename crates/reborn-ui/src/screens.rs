@@ -18,6 +18,7 @@ pub fn visible_rows_for(screen: Screen) -> usize {
     match screen {
         Screen::Albums => 8,
         Screen::Album | Screen::Artist => 5,
+        Screen::RemoteAlbum => crate::views_remote::ALBUM_ROWS,
         Screen::Folders | Screen::Queue => 5,
         Screen::Tracks | Screen::Artists | Screen::Genres => 6,
         Screen::Music => views_library::MUSIC_ROWS,
@@ -125,6 +126,9 @@ fn native_screen(
         Screen::Radio | Screen::RadioStations | Screen::RadioCategories | Screen::RadioInfo => {
             crate::views_radio::screen(c, ui, m, tracks, interactive)
         }
+        Screen::RemoteLibrary | Screen::RemoteResults | Screen::RemoteAlbum => {
+            crate::views_remote::screen(c, ui, m, tracks, interactive)
+        }
         // Spotify's sign-in: the player's address as a QR code.
         Screen::Spotify if ui.spotify.signin.is_some() => {
             views_settings::screen(c, ui, m, tracks, interactive)
@@ -179,6 +183,9 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::Spotify => keys!("spotify"),
         Screen::SpotifyList => keys!("spotify_list"),
         Screen::SpotifyTracks => keys!("spotify_tracks"),
+        Screen::RemoteLibrary => keys!("remote_library"),
+        Screen::RemoteResults => keys!("remote_results"),
+        Screen::RemoteAlbum => keys!("remote_album"),
         Screen::Playlists => &["playlists", "list"],
         Screen::Playlist => &["playlist", "list"],
         Screen::Bluetooth => keys!("bluetooth"),
@@ -831,6 +838,9 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::RadioInfo => "Station Info".into(),
         Screen::Spotify => "Spotify".into(),
         Screen::Snake => "Snake".into(),
+        Screen::RemoteLibrary => "Remote Library".into(),
+        Screen::RemoteResults | Screen::RemoteAlbum if !filter.is_empty() => filter.to_owned(),
+        Screen::RemoteResults | Screen::RemoteAlbum => "Remote Library".into(),
         Screen::Gym => "Gym".into(),
         Screen::SpotifyList | Screen::SpotifyTracks if !filter.is_empty() => filter.to_owned(),
         Screen::SpotifyList | Screen::SpotifyTracks => "Spotify".into(),

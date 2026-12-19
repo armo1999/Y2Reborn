@@ -36,6 +36,8 @@ pub enum Purpose {
     WifiName,
     RadioSearch,
     SpotifySearch,
+    /// Remote Library: words to look for in the catalog.
+    RemoteSearch,
     LibrarySearch,
     /// A new playlist's name, or a playlist's new name.
     PlaylistNew,
@@ -64,7 +66,9 @@ impl Purpose {
             Self::WifiPassword { .. } => 63,
             // An SSID: up to 32 bytes.
             Self::WifiName => 32,
-            Self::RadioSearch | Self::SpotifySearch | Self::LibrarySearch => 40,
+            Self::RadioSearch | Self::SpotifySearch | Self::RemoteSearch | Self::LibrarySearch => {
+                40
+            }
             Self::PlaylistNew | Self::PlaylistRename => 60,
             Self::LastFmUser => 32,
             Self::LastFmPassword { .. } => 64,
@@ -91,7 +95,9 @@ impl Purpose {
         match self {
             Self::WifiPassword { .. } => "Join",
             Self::WifiName => "Next",
-            Self::RadioSearch | Self::SpotifySearch | Self::LibrarySearch => "Search",
+            Self::RadioSearch | Self::SpotifySearch | Self::RemoteSearch | Self::LibrarySearch => {
+                "Search"
+            }
             Self::PlaylistNew => "Create",
             Self::PlaylistRename => "Rename",
             Self::LastFmUser => "Next",
@@ -110,6 +116,7 @@ impl Purpose {
             Self::WifiName => "Other Network".into(),
             Self::RadioSearch => "Radio Search".into(),
             Self::SpotifySearch => "Spotify Search".into(),
+            Self::RemoteSearch => "Remote Library Search".into(),
             Self::LibrarySearch => "Search".into(),
             Self::PlaylistNew => "New Playlist".into(),
             Self::PlaylistRename => "Rename Playlist".into(),
@@ -137,6 +144,7 @@ impl Purpose {
             Self::RadioSearch => "Station name".into(),
             Self::SpotifySearch => "Song, artist, album or playlist".into(),
             Self::LibrarySearch => "Artist, album or song".into(),
+            Self::RemoteSearch => "Album, artist or song".into(),
             Self::PlaylistNew | Self::PlaylistRename => "Playlist name".into(),
             Self::LastFmUser => "Username".into(),
             Self::LastFmPassword { username } => format!("Password for “{username}”"),

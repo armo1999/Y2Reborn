@@ -1820,6 +1820,131 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.spotify.loading = true;
         }
     );
+    // Remote Library: the demo catalog, no network.
+    let remote_album = |id: &str, title: &str, artist: &str, year: u16, n: u32, min: u64| {
+        reborn_core::remote_library::CatalogAlbum {
+            id: id.into(),
+            title: title.into(),
+            artist: artist.into(),
+            year,
+            track_count: n,
+            duration_ms: min * 60_000,
+            cover_id: id.into(),
+        }
+    };
+    let remote_song = |n: u32, title: &str, artist: &str, album: &str, s: u64| {
+        reborn_core::remote_library::CatalogTrack {
+            id: format!("t{n}"),
+            title: title.into(),
+            artist: artist.into(),
+            album: album.into(),
+            album_id: "al-1".into(),
+            number: n,
+            duration_ms: s * 1000,
+            cover_id: "al-1".into(),
+        }
+    };
+    let synth = remote_album("al-1", "Synthwave Demo Album", "Test Artist 1", 2024, 6, 25);
+    let synth_songs = vec![
+        remote_song(1, "Neon Grid", "Test Artist 1", "Synthwave Demo Album", 245),
+        remote_song(
+            2,
+            "Chrome Sunset",
+            "Test Artist 1",
+            "Synthwave Demo Album",
+            212,
+        ),
+        remote_song(
+            3,
+            "Night Drive",
+            "Test Artist 1",
+            "Synthwave Demo Album",
+            187,
+        ),
+        remote_song(
+            4,
+            "Arcade Heart",
+            "Test Artist 1",
+            "Synthwave Demo Album",
+            230,
+        ),
+        remote_song(
+            5,
+            "Outrun the Static",
+            "Test Artist 1",
+            "Synthwave Demo Album",
+            268,
+        ),
+        remote_song(6, "Afterglow", "Test Artist 1", "Synthwave Demo Album", 301),
+    ];
+    case!(
+        "95-remote-library",
+        at(Screen::RemoteLibrary, ""),
+        |ui, _| {
+            ui.remote.source = "Demo Catalog · no network".into();
+        }
+    );
+    {
+        let (synth, synth_songs) = (synth.clone(), synth_songs.clone());
+        let synth2 = remote_album(
+            "al-4",
+            "Synthwave Demo Album II",
+            "Test Artist 1",
+            2025,
+            5,
+            20,
+        );
+        case!(
+            "95b-remote-results",
+            at(Screen::RemoteResults, "“synth”"),
+            move |ui, m| {
+                ui.remote.query = "synth".into();
+                ui.remote.results.albums = vec![synth.clone(), synth2.clone()];
+                ui.remote.results.tracks = synth_songs[..3].to_vec();
+                m.navigation.focus = 0;
+            }
+        );
+    }
+    {
+        let (synth, synth_songs) = (synth.clone(), synth_songs.clone());
+        case!(
+            "95c-remote-album",
+            at(Screen::RemoteAlbum, "Synthwave Demo Album"),
+            move |ui, m| {
+                ui.remote.opened = Some(synth.clone());
+                ui.remote.tracks = synth_songs.clone();
+                m.navigation.focus = 1;
+            }
+        );
+    }
+    {
+        let synth_songs = synth_songs.clone();
+        let file = Track {
+            duration_ms: 30_000,
+            codec: "mp3".into(),
+            sample_rate: 44_100,
+            channels: 2,
+            bitrate: 192_000,
+            online: true,
+            ..Default::default()
+        };
+        let queue: Vec<Track> = synth_songs
+            .iter()
+            .map(|s| {
+                reborn_core::remote_library::queue_track(
+                    s,
+                    "/media/sd/Remote Library/preview.mp3".into(),
+                    Some(&file),
+                )
+            })
+            .collect();
+        let mut m = at(Screen::NowPlaying, "");
+        m.replace_queue(queue, 1).unwrap();
+        m.set_source("Synthwave Demo Album", None);
+        m.playback = PlaybackState::Playing;
+        m.position_ms = 12_000;
+        case!("95d-remote-now-playing", m);
+    }
     case!("92-snake-ready", at(Screen::Snake, ""), |_, _| {});
     case!("92b-snake-playing", at(Screen::Snake, ""), |ui, _| {
         let now = std::time::Instant::now();

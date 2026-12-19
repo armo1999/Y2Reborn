@@ -33,9 +33,10 @@ pub struct PlayStats {
     generation: u64,
 }
 
-/// Whether a play of `track` can count: a song long enough, not a station, book or film.
+/// Whether a play of `track` can count: a song long enough, not a station, book or film, nor a
+/// Remote Library song (not in the library).
 pub fn counts(track: &Track) -> bool {
-    track.is_music() && !track.is_radio() && track.duration_ms >= MIN_TRACK_MS
+    track.is_music() && !track.is_radio() && !track.is_remote() && track.duration_ms >= MIN_TRACK_MS
 }
 
 impl PlayStats {

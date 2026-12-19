@@ -107,6 +107,7 @@ pub fn now_playing(
     );
     let info_cy = artist_baseline + 45.;
     let source_offline = !radio
+        && !t.is_remote()
         && !m.sources.is_empty()
         && !m.sources.iter().any(|s| s.id == t.source_id && s.online);
     if source_offline || m.playback == PlaybackState::Error || starting(m) {

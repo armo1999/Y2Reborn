@@ -91,6 +91,12 @@ pub enum Screen {
     SpotifyList,
     /// The songs of a Spotify playlist or album (its name is in the navigation filter).
     SpotifyTracks,
+    /// Remote Library: Search and All Albums of a home server's catalog.
+    RemoteLibrary,
+    /// A Remote Library search's albums and songs.
+    RemoteResults,
+    /// A Remote Library album's songs.
+    RemoteAlbum,
     /// The Snake game.
     Snake,
     /// Gym: workout templates and the workout being logged.

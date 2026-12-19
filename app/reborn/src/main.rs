@@ -16,6 +16,7 @@ mod outputs;
 mod performance;
 mod playback;
 mod playlists;
+mod remote_library;
 mod runtime;
 mod scrobbling;
 mod share;

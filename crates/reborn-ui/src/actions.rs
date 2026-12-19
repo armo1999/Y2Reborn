@@ -860,6 +860,9 @@ impl Ui {
             Screen::Spotify | Screen::SpotifyList | Screen::SpotifyTracks => {
                 return self.spotify_select(m, key)
             }
+            Screen::RemoteLibrary | Screen::RemoteResults | Screen::RemoteAlbum => {
+                return self.remote_select(m, key)
+            }
             Screen::Radio | Screen::RadioStations | Screen::RadioCategories | Screen::RadioInfo => {
                 return self.radio_select(m, key)
             }

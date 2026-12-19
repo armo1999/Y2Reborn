@@ -85,8 +85,10 @@ fn lead_artist(tag: &str) -> &str {
 pub fn play_of(track: &Track) -> Option<Play> {
     let artist = lead_artist(&track.artist);
     let title = track.title.trim();
-    // Audiobooks and films are not scrobbled: they are not music listening.
+    // Audiobooks and films are not scrobbled: they are not music listening. Remote Library
+    // songs are still stand-ins for the catalog's songs.
     if track.is_radio()
+        || track.is_remote()
         || track.book
         || track.is_video()
         || artist.is_empty()
