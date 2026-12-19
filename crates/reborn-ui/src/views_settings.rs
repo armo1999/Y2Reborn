@@ -473,6 +473,9 @@ pub(crate) fn hero_mark(m: &AppModel) -> components::Mark {
         Screen::RemoteLibrary | Screen::RemoteResults | Screen::RemoteAlbum => {
             Mark::Icon(Icon::Vinyl)
         }
+        Screen::Wikipedia | Screen::WikiResults | Screen::WikiSections | Screen::WikiArticle => {
+            Mark::Icon(Icon::Globe)
+        }
         _ => Mark::Icon(Icon::Info),
     }
 }

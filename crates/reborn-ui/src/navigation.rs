@@ -57,6 +57,7 @@ impl Ui {
                 | Screen::SpotifyArtist
                 | Screen::RemoteResults
                 | Screen::RemoteAlbum
+                | Screen::WikiResults
         )
     }
 

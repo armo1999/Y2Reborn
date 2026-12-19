@@ -105,6 +105,14 @@ pub enum Screen {
     Snake,
     /// Gym: workout templates and the workout being logged.
     Gym,
+    /// Wikipedia: Search, Random Article and the article being read.
+    Wikipedia,
+    /// A Wikipedia search's articles (the search's words are in the navigation filter).
+    WikiResults,
+    /// The article being read, on the wheel.
+    WikiArticle,
+    /// The article's sections, to jump to one.
+    WikiSections,
     /// Every playlist file, Favorites first.
     Playlists,
     /// Settings > Last.fm: sign-in, scrobbling and the scrobbler log.

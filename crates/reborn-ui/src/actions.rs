@@ -34,6 +34,7 @@ impl Ui {
             .or_else(|| self.whats_new_action(m, action))
             .or_else(|| self.snake_action(m, action))
             .or_else(|| self.gym_action(m, action))
+            .or_else(|| self.wiki_action(m, action))
             .unwrap_or_else(|| self.action_inner(m, tracks, action));
         if matches!(effect, Effect::AdjustVolume(_)) {
             self.volume_wheel = matches!(
@@ -877,6 +878,9 @@ impl Ui {
             | Screen::SpotifyArtist => return self.spotify_select(m, key),
             Screen::RemoteLibrary | Screen::RemoteResults | Screen::RemoteAlbum => {
                 return self.remote_select(m, key)
+            }
+            Screen::Wikipedia | Screen::WikiResults | Screen::WikiSections => {
+                return self.wiki_select(m, key)
             }
             Screen::Radio | Screen::RadioStations | Screen::RadioCategories | Screen::RadioInfo => {
                 return self.radio_select(m, key)

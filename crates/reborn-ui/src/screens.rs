@@ -78,6 +78,7 @@ fn native_screen(
         Screen::Snake => crate::snake::draw(c, ui),
         Screen::Gym => crate::gym_draw::draw(c, ui),
         Screen::WhatsNew => crate::whats_new::draw(c, ui),
+        Screen::WikiArticle => crate::wikipedia::draw(c, ui),
         Screen::NowPlaying if m.current().is_some_and(Track::is_video) => {
             if let Some(film) = m.current() {
                 crate::views_videos::now_playing(c, ui, m, film);
@@ -163,7 +164,9 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         };
     }
     match m.screen {
-        Screen::Lyrics | Screen::WhatsNew | Screen::Snake | Screen::Gym => &[],
+        Screen::Lyrics | Screen::WhatsNew | Screen::Snake | Screen::Gym | Screen::WikiArticle => {
+            &[]
+        }
         Screen::NowPlaying if m.current().is_some() => &["now_playing"],
         Screen::Home => &["home", "list"],
         // Customize > Cover Flow: albums and audiobooks alike (8.36).
@@ -197,6 +200,9 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::RemoteLibrary => keys!("remote_library"),
         Screen::RemoteResults => keys!("remote_results"),
         Screen::RemoteAlbum => keys!("remote_album"),
+        Screen::Wikipedia => keys!("wikipedia"),
+        Screen::WikiResults => keys!("wiki_results"),
+        Screen::WikiSections => keys!("wiki_sections"),
         Screen::Playlists => &["playlists", "list"],
         Screen::Playlist => &["playlist", "list"],
         Screen::Bluetooth => keys!("bluetooth"),
@@ -857,6 +863,11 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::RemoteResults | Screen::RemoteAlbum if !filter.is_empty() => filter.to_owned(),
         Screen::RemoteResults | Screen::RemoteAlbum => "Remote Library".into(),
         Screen::Gym => "Gym".into(),
+        Screen::Wikipedia => "Wikipedia".into(),
+        Screen::WikiResults if !filter.is_empty() => filter.to_owned(),
+        Screen::WikiResults => "Wikipedia".into(),
+        Screen::WikiSections => "Sections".into(),
+        Screen::WikiArticle => "Article".into(),
         Screen::SpotifyList | Screen::SpotifyTracks | Screen::SpotifyArtist
             if !filter.is_empty() =>
         {

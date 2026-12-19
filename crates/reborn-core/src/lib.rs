@@ -29,6 +29,7 @@ mod sleep;
 pub mod sort;
 pub mod spotify;
 pub mod whats_new;
+pub mod wikipedia;
 mod zones;
 pub use names::{joined_names, split_artists, split_genres};
 pub use radio::{RadioRequest, RadioStation};
@@ -1616,6 +1617,8 @@ pub enum Effect {
     Radio(RadioRequest),
     Spotify(spotify::SpotifyRequest),
     RemoteLibrary(remote_library::RemoteRequest),
+    /// Wikipedia: a search or an article, fetched over Wi-Fi.
+    Wikipedia(wikipedia::WikiRequest),
     Playlist(Box<PlaylistRequest>),
     LastFm(LastFmRequest),
     SetScrobbleLog(bool),

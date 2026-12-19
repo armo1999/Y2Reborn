@@ -28,6 +28,7 @@ mod spotify;
 mod video;
 mod views;
 mod volume;
+mod wikipedia;
 use eq_files::*;
 use main_loop::*;
 use outputs::*;

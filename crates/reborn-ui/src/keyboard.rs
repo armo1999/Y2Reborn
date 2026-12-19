@@ -38,6 +38,8 @@ pub enum Purpose {
     SpotifySearch,
     /// Remote Library: words to look for in the catalog.
     RemoteSearch,
+    /// Wikipedia: words to look for.
+    WikiSearch,
     LibrarySearch,
     /// A new playlist's name, or a playlist's new name.
     PlaylistNew,
@@ -68,9 +70,11 @@ impl Purpose {
             Self::WifiPassword { .. } => 63,
             // An SSID: up to 32 bytes.
             Self::WifiName => 32,
-            Self::RadioSearch | Self::SpotifySearch | Self::RemoteSearch | Self::LibrarySearch => {
-                40
-            }
+            Self::RadioSearch
+            | Self::SpotifySearch
+            | Self::RemoteSearch
+            | Self::WikiSearch
+            | Self::LibrarySearch => 40,
             Self::PlaylistNew | Self::PlaylistRename => 60,
             Self::LastFmUser => 32,
             Self::LastFmPassword { .. } => 64,
@@ -98,9 +102,11 @@ impl Purpose {
         match self {
             Self::WifiPassword { .. } => "Join",
             Self::WifiName => "Next",
-            Self::RadioSearch | Self::SpotifySearch | Self::RemoteSearch | Self::LibrarySearch => {
-                "Search"
-            }
+            Self::RadioSearch
+            | Self::SpotifySearch
+            | Self::RemoteSearch
+            | Self::WikiSearch
+            | Self::LibrarySearch => "Search",
             Self::PlaylistNew => "Create",
             Self::PlaylistRename => "Rename",
             Self::LastFmUser => "Next",
@@ -121,6 +127,7 @@ impl Purpose {
             Self::RadioSearch => "Radio Search".into(),
             Self::SpotifySearch => "Spotify Search".into(),
             Self::RemoteSearch => "Remote Library Search".into(),
+            Self::WikiSearch => "Wikipedia Search".into(),
             Self::LibrarySearch => "Search".into(),
             Self::PlaylistNew => "New Playlist".into(),
             Self::PlaylistRename => "Rename Playlist".into(),
@@ -150,6 +157,7 @@ impl Purpose {
             Self::SpotifySearch => "Song, artist, album or playlist".into(),
             Self::LibrarySearch => "Artist, album or song".into(),
             Self::RemoteSearch => "Album, artist or song".into(),
+            Self::WikiSearch => "Article name or words".into(),
             Self::PlaylistNew | Self::PlaylistRename => "Playlist name".into(),
             Self::LastFmUser => "Username".into(),
             Self::LastFmPassword { username } => format!("Password for “{username}”"),

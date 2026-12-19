@@ -2059,6 +2059,87 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.gym.view = reborn_ui::gym::View::Pick(0, 4);
         ui.gym.focus = 2;
     });
+    // Wikipedia: online only, text only.
+    let wiki_article =
+        || {
+            use reborn_core::wikipedia::{Article, Block};
+            let text = |t: &str| Block::Text(t.into());
+            let heading = |level, t: &str| Block::Heading {
+                level,
+                text: t.into(),
+            };
+            Article {
+                title: "Click wheel".into(),
+                blocks: vec![
+                text("A click wheel is a round control that combines a touch-sensitive ring with \
+                      five buttons. Sliding a thumb around the ring moves through lists, and \
+                      pressing its edges or centre chooses."),
+                text("It became the defining control of a generation of portable music players."),
+                heading(2, "History"),
+                text("Early players used a wheel that turned mechanically. Later models replaced \
+                      it with a fixed ring that senses touch, with no moving parts."),
+                heading(3, "Touch sensing"),
+                text("The ring measures changes in capacitance as a finger passes over it."),
+                heading(2, "Design"),
+                text("Menus are short lists, so one turn of the wheel covers many rows."),
+            ],
+            }
+        };
+    let wiki_open = move |ui: &mut reborn_ui::Ui| {
+        let request = reborn_core::wikipedia::WikiRequest::Open("Click wheel".into());
+        ui.wiki.reading = reborn_ui::wikipedia::Reading::Loading;
+        ui.wiki.opening = Some(request.clone());
+        ui.wiki.opened(
+            &request,
+            Ok(reborn_ui::wikipedia::Prepared::new(wiki_article())),
+        );
+    };
+    case!("97-wikipedia", at(Screen::Wikipedia, ""), move |ui, _| {
+        wiki_open(ui);
+    });
+    case!(
+        "97b-wikipedia-results",
+        at(Screen::WikiResults, "“click wheel”"),
+        |ui, m| {
+            ui.wiki.query = "click wheel".into();
+            ui.wiki.hits = [
+                ("Click wheel", "Round touch control on music players"),
+                ("Scroll wheel", "Hardware control for scrolling"),
+                ("IPod Classic", "Portable media player"),
+                ("Jog dial", "Rotating control"),
+                ("Rotary encoder", "Electro-mechanical device"),
+            ]
+            .iter()
+            .map(|(t, d)| reborn_core::wikipedia::Hit {
+                title: (*t).into(),
+                description: (*d).into(),
+            })
+            .collect();
+            m.navigation.focus = 0;
+        }
+    );
+    case!(
+        "97c-wikipedia-article",
+        at(Screen::WikiArticle, ""),
+        move |ui, _| {
+            wiki_open(ui);
+        }
+    );
+    case!(
+        "97d-wikipedia-sections",
+        at(Screen::WikiSections, ""),
+        move |ui, m| {
+            wiki_open(ui);
+            m.navigation.focus = 2;
+        }
+    );
+    case!(
+        "97e-wikipedia-loading",
+        at(Screen::WikiArticle, ""),
+        |ui, _| {
+            ui.wiki.reading = reborn_ui::wikipedia::Reading::Loading;
+        }
+    );
     case!("61-radio-no-wifi", at(Screen::Radio, ""), |ui, _| ui
         .radio
         .online =

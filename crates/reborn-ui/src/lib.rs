@@ -74,6 +74,7 @@ mod views_storage;
 mod views_system;
 pub mod views_videos;
 pub mod whats_new;
+pub mod wikipedia;
 
 use reborn_core::{
     platform::{ChargingState, LowBattery, UsbTransfer, WifiProblem},
@@ -566,6 +567,7 @@ pub struct Ui {
     pub snake: snake::Game,
     pub portal: portal::PortalView,
     pub gym: gym::Gym,
+    pub wiki: wikipedia::WikiView,
     pub share: ShareView,
     pub pairing: Option<String>,
     pub pairing_focus: usize,
@@ -859,6 +861,7 @@ fn route(key: &str) -> Option<Screen> {
         "remote" => Screen::RemoteLibrary,
         "snake" => Screen::Snake,
         "gym" => Screen::Gym,
+        "wikipedia" => Screen::Wikipedia,
         "lastfm" => Screen::LastFm,
         "error_reports" => Screen::ErrorReports,
         _ => return None,
