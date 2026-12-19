@@ -2,21 +2,25 @@
 //! a song plays from the file the provider names, so Now Playing, its seek bar and the buttons
 //! work as for any song.
 //!
-//! Today the provider is `MockCatalogProvider`: made-up albums with coloured placeholder covers,
-//! and every song plays one test file from the SD card. Nothing here touches the network. A
-//! provider's calls may block (a server round trip), so each runs in a worker and answers
-//! through a channel; answers to older list requests are dropped.
+//! With `Remote Library/server.json` on the SD card or Internal Storage the provider is the
+//! listener's Subsonic server (Navidrome and the like, `reborn_platform::subsonic`): each song
+//! is downloaded to `Remote Library/.cache` before it plays. Without one it is
+//! `MockCatalogProvider`: made-up albums with coloured placeholder covers, every song playing
+//! one test file. A provider's calls may block, so each runs in a worker and answers through a
+//! channel; answers to older requests are dropped. An album plays from the chosen song as soon
+//! as that song is ready; the songs after it join the queue one by one as they arrive.
 use crate::*;
 use reborn_core::remote_library::{
     queue_track, CatalogAlbum, CatalogTrack, CoverArt, MediaLibraryProvider, RemoteRequest,
     SearchResults,
 };
+use reborn_platform::subsonic::{self, ServerConfig};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 /// Where the mock looks for its test song, in each storage root (the SD card first).
-pub(crate) const PREVIEW_DIR: &str = "Remote Library";
+pub(crate) const PREVIEW_DIR: &str = subsonic::FOLDER;
 const PREVIEW_NAMES: [&str; 6] = [
     "preview.mp3",
     "preview.flac",
@@ -241,33 +245,108 @@ impl MediaLibraryProvider for MockCatalogProvider {
     }
 }
 
+// ---------------------------------------------------------------------------------- server
+
+/// The listener's Subsonic server, its covers decoded for the screens.
+pub(crate) struct SubsonicProvider {
+    client: subsonic::Client,
+}
+
+impl SubsonicProvider {
+    /// `folder`: the `Remote Library` folder that holds `server.json`; downloads go in its
+    /// hidden cache folder.
+    pub(crate) fn new(config: ServerConfig, folder: &Path) -> Self {
+        Self {
+            client: subsonic::Client::new(config, folder.join(subsonic::CACHE)),
+        }
+    }
+}
+
+/// `rgba`, `w` × `h`, in the middle of a black square of `side`.
+fn square(w: u32, h: u32, rgba: &[u8], side: u32) -> Vec<u8> {
+    let n = side as usize;
+    let mut out = vec![0u8; n * n * 4];
+    for px in out.as_chunks_mut::<4>().0 {
+        px[3] = 0xFF;
+    }
+    let (w, h) = (w.min(side) as usize, h.min(side) as usize);
+    let (x0, y0) = ((n - w) / 2, (n - h) / 2);
+    for y in 0..h {
+        let from = y * w * 4;
+        let to = ((y0 + y) * n + x0) * 4;
+        if let (Some(src), Some(dst)) = (rgba.get(from..from + w * 4), out.get_mut(to..to + w * 4))
+        {
+            dst.copy_from_slice(src);
+        }
+    }
+    out
+}
+
+impl MediaLibraryProvider for SubsonicProvider {
+    fn search_catalog(&self, query: &str) -> Result<SearchResults, String> {
+        self.client.search(query)
+    }
+    fn get_album_tracks(&self, album_id: &str) -> Result<Vec<CatalogTrack>, String> {
+        self.client.album_tracks(album_id)
+    }
+    fn get_local_preview_path(&self, track_id: &str) -> Result<PathBuf, String> {
+        self.client.song_file(track_id)
+    }
+    fn get_cover_art(&self, cover_id: &str, side: u32) -> Result<CoverArt, String> {
+        let file = self.client.cover_file(cover_id, side)?;
+        let (w, h, rgba) = reborn_media::decode_image(&file, side, side).map_err(|_| {
+            let _ = std::fs::remove_file(&file);
+            "Your server sent a cover that can't be shown".to_owned()
+        })?;
+        Ok(CoverArt {
+            side,
+            rgba: square(w, h, &rgba, side),
+        })
+    }
+}
+
 // ---------------------------------------------------------------------------------- runtime
 
 enum Reply {
     Results(u64, Result<SearchResults, String>),
     Tracks(u64, Result<Vec<CatalogTrack>, String>),
-    /// Songs ready to queue, and the one to start at.
-    Play(u64, Result<(Vec<Track>, usize, String), String>),
+    /// The chosen song, ready to play, and what the queue calls the list.
+    Play(u64, Result<(Track, String), String>),
+    /// The next song of the album being played, ready.
+    Append(u64, Track),
+    /// A song after the chosen one could not be had: the album stops there.
+    Stopped(u64, String),
     Cover(u64, Result<CoverArt, String>),
 }
 
+/// The server file as last read, so a new or changed one is noticed.
+type Seen = Option<(Result<ServerConfig, String>, PathBuf)>;
+
 struct State {
     provider: Option<Arc<dyn MediaLibraryProvider>>,
+    seen: Seen,
+    /// The provider needs the network (a server, not the demo catalog).
+    networked: bool,
     replies: (Sender<Reply>, Receiver<Reply>),
     sequence: u64,
     /// The latest play asked for: an older one that answers late is dropped.
     play: u64,
     /// Covers asked for and not answered yet.
     covers: HashSet<u64>,
+    /// Remote Library's menu was on screen at the last tick.
+    shown: bool,
 }
 impl Default for State {
     fn default() -> Self {
         Self {
             provider: None,
+            seen: None,
+            networked: false,
             replies: channel(),
             sequence: 0,
             play: 0,
             covers: HashSet::new(),
+            shown: false,
         }
     }
 }
@@ -292,28 +371,11 @@ fn probe(path: &Path) -> Result<Track, String> {
     })
 }
 
-/// The songs to queue for `songs`, each playing the file its provider names.
-fn queueable(
-    provider: &dyn MediaLibraryProvider,
-    songs: &[CatalogTrack],
-) -> Result<Vec<Track>, String> {
-    let mut probed: Vec<(PathBuf, Track)> = vec![];
-    songs
-        .iter()
-        .map(|song| {
-            let path = provider.get_local_preview_path(&song.id)?;
-            let file = match probed.iter().find(|(p, _)| *p == path) {
-                Some((_, file)) => file.clone(),
-                None => {
-                    let file =
-                        probe(&path).map_err(|_| "Couldn't open the test song".to_owned())?;
-                    probed.push((path.clone(), file.clone()));
-                    file
-                }
-            };
-            Ok(queue_track(song, path, Some(&file)))
-        })
-        .collect()
+/// `song` ready to queue: its file fetched by the provider and read for its length.
+fn queueable(provider: &dyn MediaLibraryProvider, song: &CatalogTrack) -> Result<Track, String> {
+    let path = provider.get_local_preview_path(&song.id)?;
+    let file = probe(&path).map_err(|_| "Couldn't open the song's file".to_owned())?;
+    Ok(queue_track(song, path, Some(&file)))
 }
 
 /// A cover at the thumbnail size, by nearest pixel when the provider's is another size.
@@ -337,50 +399,109 @@ fn thumbnail(cover: &CoverArt) -> Option<Vec<u8>> {
 }
 
 impl Runtime {
-    fn remote_start(&mut self) -> Arc<dyn MediaLibraryProvider> {
-        if let Some(provider) = STATE.with_borrow(|s| s.provider.clone()) {
-            return provider;
-        }
-        // The SD card first; it is looked for at its mount even before it is online.
+    /// Storage roots to look in, the SD card first (looked for at its mount even before the
+    /// player lists it).
+    fn remote_roots(&self) -> Vec<PathBuf> {
         let mut roots: Vec<PathBuf> = self.storage_roots().into_iter().rev().collect();
         let sd = PathBuf::from("/media/sd");
         if !roots.contains(&sd) {
             roots.insert(0, sd);
         }
-        let provider: Arc<dyn MediaLibraryProvider> = Arc::new(MockCatalogProvider::new(roots));
-        self.ui.remote.source = "Demo Catalog · no network".into();
-        STATE.with_borrow_mut(|s| s.provider = Some(provider.clone()));
+        roots
+    }
+
+    /// Read `server.json` again; a new, changed or removed one changes the provider.
+    fn remote_refresh(&mut self) -> Arc<dyn MediaLibraryProvider> {
+        let roots = self.remote_roots();
+        let found = subsonic::find_config(&roots);
+        let current = STATE.with_borrow(|s| s.provider.clone().filter(|_| s.seen == found));
+        if let Some(provider) = current {
+            return provider;
+        }
+        let (provider, networked, source): (Arc<dyn MediaLibraryProvider>, bool, String) =
+            match &found {
+                Some((Ok(config), folder)) => (
+                    Arc::new(SubsonicProvider::new(config.clone(), folder)),
+                    true,
+                    config.name.clone(),
+                ),
+                Some((Err(error), _)) => (
+                    Arc::new(MockCatalogProvider::new(roots)),
+                    false,
+                    format!("{error} · showing the demo catalog"),
+                ),
+                None => (
+                    Arc::new(MockCatalogProvider::new(roots)),
+                    false,
+                    "Demo Catalog · add server.json for your server".into(),
+                ),
+            };
+        if networked {
+            self.log.emit(
+                Level::Info,
+                "library",
+                "remote_server_configured",
+                "Remote Library uses a Subsonic server",
+                None,
+                json!({}),
+            );
+        }
+        self.ui.remote.source = source;
+        STATE.with_borrow_mut(|s| {
+            s.provider = Some(provider.clone());
+            s.seen = found;
+            s.networked = networked;
+        });
+        self.dirty.mark_render();
         provider
     }
 
-    /// Run `work` with the provider in a worker; its answer arrives as a `Reply`.
+    /// Run `work` with the provider in a worker; it answers through `send`.
     fn remote_spawn(
         &mut self,
-        work: impl FnOnce(&dyn MediaLibraryProvider, u64) -> Reply + Send + 'static,
-        list: bool,
+        work: impl FnOnce(&dyn MediaLibraryProvider, &Sender<Reply>) + Send + 'static,
     ) -> Result<(), String> {
-        let provider = self.remote_start();
-        let (reply, sequence) = STATE.with_borrow_mut(|s| {
-            if list {
-                s.sequence += 1;
-            }
-            (s.replies.0.clone(), s.sequence)
-        });
+        let provider = STATE
+            .with_borrow(|s| s.provider.clone())
+            .unwrap_or_else(|| self.remote_refresh());
+        let networked = STATE.with_borrow(|s| s.networked);
+        if networked && self.ui.wifi.status == WifiStatus::Disconnected {
+            return Err("Connect to Wi-Fi to reach your server".into());
+        }
+        let reply = STATE.with_borrow(|s| s.replies.0.clone());
         std::thread::Builder::new()
             .name("remote-library".into())
-            .spawn(move || {
-                let _ = reply.send(work(provider.as_ref(), sequence));
-            })
+            .spawn(move || work(provider.as_ref(), &reply))
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
 
+    fn remote_list(
+        &mut self,
+        work: impl FnOnce(&dyn MediaLibraryProvider, u64) -> Reply + Send + 'static,
+    ) -> Result<(), String> {
+        let n = STATE.with_borrow_mut(|s| {
+            s.sequence += 1;
+            s.sequence
+        });
+        let asked = self.remote_spawn(move |p, send| {
+            let _ = send.send(work(p, n));
+        });
+        if let Err(error) = &asked {
+            // The page says so in place of Loading.
+            self.ui.remote.loading = false;
+            self.ui.remote.error = Some(error.clone());
+            self.dirty.mark_render();
+        }
+        Ok(())
+    }
+
     pub(crate) fn remote_library(&mut self, request: RemoteRequest) -> Result<(), String> {
         match request {
-            RemoteRequest::Search(query) => self.remote_spawn(
-                move |p, n| Reply::Results(n, p.search_catalog(&query)),
-                true,
-            ),
+            RemoteRequest::Search(query) => {
+                self.remote_refresh();
+                self.remote_list(move |p, n| Reply::Results(n, p.search_catalog(&query)))
+            }
             RemoteRequest::Open(i) => {
                 let id = self
                     .ui
@@ -390,7 +511,7 @@ impl Runtime {
                     .get(i)
                     .map(|a| a.id.clone())
                     .ok_or("This album is gone")?;
-                self.remote_spawn(move |p, n| Reply::Tracks(n, p.get_album_tracks(&id)), true)
+                self.remote_list(move |p, n| Reply::Tracks(n, p.get_album_tracks(&id)))
             }
             RemoteRequest::PlayAlbum(i) => {
                 let songs = self.ui.remote.tracks.clone();
@@ -416,6 +537,7 @@ impl Runtime {
         }
     }
 
+    /// Play `songs[start]` once it is ready, then queue the songs after it as each arrives.
     fn remote_play(
         &mut self,
         songs: Vec<CatalogTrack>,
@@ -429,14 +551,44 @@ impl Runtime {
             s.play += 1;
             s.play
         });
-        self.remote_spawn(
-            move |p, _| Reply::Play(play, queueable(p, &songs).map(|t| (t, start, source))),
-            false,
-        )
+        if STATE.with_borrow(|s| s.networked) {
+            self.ui.flash("Getting the song from your server…");
+        }
+        self.remote_spawn(move |p, send| {
+            let first = queueable(p, &songs[start]).map(|t| (t, source));
+            let ok = first.is_ok();
+            if send.send(Reply::Play(play, first)).is_err() || !ok {
+                return;
+            }
+            for song in &songs[start + 1..] {
+                // A newer play takes over: this one stops downloading.
+                if STATE_PLAY.load(std::sync::atomic::Ordering::Relaxed) != play {
+                    return;
+                }
+                let reply = match queueable(p, song) {
+                    Ok(track) => Reply::Append(play, track),
+                    Err(error) => {
+                        let _ = send.send(Reply::Stopped(play, error));
+                        return;
+                    }
+                };
+                if send.send(reply).is_err() {
+                    return;
+                }
+            }
+        })?;
+        STATE_PLAY.store(play, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
     }
 
     /// Answers from the provider, and covers the last frame wanted.
     pub(crate) fn remote_tick(&mut self) {
+        let shown = self.model.screen == Screen::RemoteLibrary && !self.model.screen_off;
+        if shown && !STATE.with_borrow(|s| s.shown) {
+            // Arriving at the menu: a server.json copied over USB shows at once.
+            self.remote_refresh();
+        }
+        STATE.with_borrow_mut(|s| s.shown = shown);
         let wanted = self.ui.remote.take_wanted_covers();
         if !wanted.is_empty() && self.graphics.is_some() {
             for (key, cover_id) in wanted {
@@ -449,10 +601,10 @@ impl Runtime {
                     continue;
                 }
                 let side = reborn_graphics::THUMB_SIZE as u32;
-                let job = move |p: &dyn MediaLibraryProvider, _| {
-                    Reply::Cover(key, p.get_cover_art(&cover_id, side))
+                let job = move |p: &dyn MediaLibraryProvider, send: &Sender<Reply>| {
+                    let _ = send.send(Reply::Cover(key, p.get_cover_art(&cover_id, side)));
                 };
-                if self.remote_spawn(job, false).is_err() {
+                if self.remote_spawn(job).is_err() {
                     STATE.with_borrow_mut(|s| s.covers.remove(&key));
                 }
             }
@@ -468,7 +620,7 @@ impl Runtime {
         let r = &mut self.ui.remote;
         match reply {
             Reply::Results(n, _) | Reply::Tracks(n, _) if n != current => return,
-            Reply::Play(n, _) if n != play => return,
+            Reply::Play(n, _) | Reply::Append(n, _) | Reply::Stopped(n, _) if n != play => return,
             Reply::Results(_, answer) => {
                 r.loading = false;
                 match answer {
@@ -483,12 +635,24 @@ impl Runtime {
                     Err(error) => r.error = Some(error),
                 }
             }
-            Reply::Play(_, Ok((tracks, start, source))) => {
-                if let Err(error) = self.remote_queue(tracks, start, source) {
+            Reply::Play(_, Ok((track, source))) => {
+                if let Err(error) = self.remote_queue(track, source) {
                     self.ui.flash(error);
                 }
             }
             Reply::Play(_, Err(error)) => self.ui.flash(error),
+            Reply::Append(_, track) => {
+                // Only while the album is still what plays.
+                if self.model.queue.iter().all(Track::is_remote)
+                    && self.model.append_to_source(track).is_ok()
+                {
+                    self.upcoming_changed();
+                }
+            }
+            Reply::Stopped(_, error) => {
+                self.ui
+                    .flash(format!("The rest of the album can't play: {error}"));
+            }
             Reply::Cover(key, answer) => {
                 STATE.with_borrow_mut(|s| s.covers.remove(&key));
                 let round = self.ui.round_covers();
@@ -504,14 +668,9 @@ impl Runtime {
         self.dirty.mark_render();
     }
 
-    fn remote_queue(
-        &mut self,
-        tracks: Vec<Track>,
-        start: usize,
-        source: String,
-    ) -> Result<(), String> {
+    fn remote_queue(&mut self, track: Track, source: String) -> Result<(), String> {
         self.save_book();
-        self.model.replace_queue(tracks, start)?;
+        self.model.replace_queue(vec![track], 0)?;
         self.model.set_source(source, None);
         self.ui.radio.now = None;
         self.art = false;
@@ -519,15 +678,18 @@ impl Runtime {
         self.log.emit(
             Level::Info,
             "library",
-            "remote_preview_started",
+            "remote_song_started",
             "Remote Library song started from its local file",
             None,
-            json!({"queued": self.model.queue.len()}),
+            json!({"server": STATE.with_borrow(|s| s.networked)}),
         );
         self.dirty.mark_both();
         Ok(())
     }
 }
+
+/// The latest play, for the worker downloading an album's songs (it runs off the main thread).
+static STATE_PLAY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(test)]
 mod tests {
@@ -586,6 +748,19 @@ mod tests {
             sd.join(PREVIEW_DIR).join("preview.mp3")
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_server_cover_sits_square_on_black() {
+        // A 2×1 red picture in a 4×4 square: centred, in row 1.
+        let red = [0xFF, 0, 0, 0xFF].repeat(2);
+        let out = square(2, 1, &red, 4);
+        assert_eq!(out.len(), 4 * 4 * 4);
+        let px = |x: usize, y: usize| &out[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4];
+        assert_eq!(px(1, 1), [0xFF, 0, 0, 0xFF]);
+        assert_eq!(px(2, 1), [0xFF, 0, 0, 0xFF]);
+        assert_eq!(px(0, 0), [0, 0, 0, 0xFF]);
+        assert_eq!(px(1, 2), [0, 0, 0, 0xFF]);
     }
 
     #[test]

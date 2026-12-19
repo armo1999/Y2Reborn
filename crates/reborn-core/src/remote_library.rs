@@ -187,6 +187,29 @@ mod tests {
     }
 
     #[test]
+    fn an_album_grows_as_its_songs_arrive() {
+        let song = |title: &str| CatalogTrack {
+            title: title.into(),
+            ..Default::default()
+        };
+        let path = PathBuf::from("/media/sd/Remote Library/.cache/songs/a.song");
+        let mut m = crate::AppModel::default();
+        m.replace_queue(vec![queue_track(&song("One"), path.clone(), None)], 0)
+            .unwrap();
+        m.set_source("Album", None);
+        m.append_to_source(queue_track(&song("Two"), path.clone(), None))
+            .unwrap();
+        m.append_to_source(queue_track(&song("Three"), path, None))
+            .unwrap();
+        let titles: Vec<_> = m.queue.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two", "Three"]);
+        assert_eq!((m.queue_position, m.queued_count()), (0, 0));
+        assert_eq!(m.queue_order.len(), 3);
+        let (next, _) = m.upcoming(2);
+        assert_eq!(next[0].title, "Two");
+    }
+
+    #[test]
     fn lengths_read_as_minutes_and_seconds() {
         assert_eq!(length_text(187_400), "3:07");
         assert_eq!(length_text(3_765_000), "1:02:45");

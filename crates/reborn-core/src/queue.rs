@@ -228,6 +228,16 @@ impl AppModel {
         self.insert_queued(at, tracks)
     }
 
+    /// `track` at the end of the list being played, as one of its own songs (not one you
+    /// queued): a Remote Library album grows as its songs arrive.
+    pub fn append_to_source(&mut self, track: Track) -> Result<(), String> {
+        let id = self.insert_queue_entry(self.queue.len(), track)?;
+        if !self.queue_order.is_empty() {
+            self.queue_order.push(id);
+        }
+        Ok(())
+    }
+
     /// Remove entries (never the song playing); how many went.
     pub fn remove_entries(&mut self, ids: &[QueueEntryId]) -> usize {
         let mut indices: Vec<usize> = ids

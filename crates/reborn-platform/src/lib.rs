@@ -20,6 +20,7 @@ pub mod scrobble;
 pub mod share;
 pub mod spotify;
 pub mod storage;
+pub mod subsonic;
 pub mod whats_new;
 pub mod wifi;
 pub mod workload;
