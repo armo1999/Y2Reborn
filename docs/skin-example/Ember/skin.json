@@ -34,6 +34,7 @@
       { "type": "text", "if": "!row_art & !numbered", "x": 16, "y": 0, "w": 294, "h": 44, "text": "{label}", "font": "label" },
       { "type": "text", "if": "has_detail", "x": 310, "y": 0, "w": 136, "h": 44, "text": "{detail}", "font": "R13", "color": "muted", "align": "right" },
       { "type": "icon", "if": "chevron", "x": 450, "y": 14, "size": 16, "icon": "chevron", "color": "dim" },
+      { "type": "rect", "if": "spotify_row", "x": 426, "y": 19, "w": 8, "h": 8, "radius": 4, "color": "success" },
       { "type": "icon", "if": "checked | toggle & on", "x": 446, "y": 12, "size": 20, "icon": "check", "color": "accent" }
     ]
   },

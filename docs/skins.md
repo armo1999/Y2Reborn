@@ -597,7 +597,7 @@ Write these in curly braces inside `text`, for example `"{artist} · {album}"`.
 | Screen | `back` (not Home) `empty` (an empty list) `has_status` `has_title` `has_body` `has_action` `has_facts` `interactive` `error` (an error toast) `danger` (a question that deletes or resets) |
 | Which screen | `screen_` and a name from [Screens](#screens) (not the overlays): `screen_now_playing`, `screen_home`, `screen_list` (any list screen), `screen_albums`… Also true in `volume`, `toast`, `sheet` and `dialog` for the screen under them, so the volume line can sit elsewhere on Now Playing |
 | Volume | `volume_wheel` (the wheel changed the volume last) `volume_buttons` (the volume buttons did): a horizontal line for the wheel and an upright one beside the buttons |
-| Inside list rows | `focused` `disabled` `toggle` `on` `check` `checked` `chevron` `has_detail` `row_art` `numbered` `current` (the song playing) `first` `last` `odd` `scrollbar` (the list shows its scrollbar) `play_all` `shuffle_all` (a list's Play All and Shuffle All rows) |
+| Inside list rows | `focused` `disabled` `toggle` `on` `check` `checked` `chevron` `spotify_row` (the row that opens Spotify, for a logo) `has_detail` `row_art` `numbered` `current` (the song playing) `first` `last` `odd` `scrollbar` (the list shows its scrollbar) `play_all` `shuffle_all` (a list's Play All and Shuffle All rows) |
 
 ### Icons
 
