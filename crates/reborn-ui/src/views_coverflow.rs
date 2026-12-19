@@ -198,6 +198,10 @@ pub(crate) fn captions(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Option<[Strin
         .navigation
         .focus
         .min(ui.row_count(m, tracks).saturating_sub(1));
+    if ui.spotify_flow(m) {
+        let a = ui.spotify.items.get(focus)?;
+        return Some([a.name.clone(), a.detail.clone(), a.extra.clone()]);
+    }
     let row = ui.row_at(m, tracks, focus)?;
     let album = row.key.starts_with("album:");
     let artist = match row.art.and_then(|i| tracks.get(i)) {
@@ -210,4 +214,91 @@ pub(crate) fn captions(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Option<[Strin
         String::new()
     };
     Some([row.label, artist, detail])
+}
+
+/// Spotify's Albums as Cover Flow: the covers come from Spotify's addresses through the station
+/// logo fetcher (kept on storage, decoded like a logo), the rest as for the library's albums.
+pub fn spotify_albums(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bool) {
+    let items = &ui.spotify.items;
+    let count = items.len();
+    let focus = m.navigation.focus.min(count.saturating_sub(1));
+    let title = match count {
+        0 => screen_title(m),
+        _ => format!("{} · {} of {count}", screen_title(m), focus + 1),
+    };
+    components::status_bar(c, ui, m, &title, true);
+    let pos = ui
+        .flow_position(m, focus)
+        .clamp(0., count.saturating_sub(1) as f32);
+    let first = (pos.floor() as usize).saturating_sub(SIDE);
+    let last = ((pos.ceil() as usize) + SIDE).min(count.saturating_sub(1));
+    let mut order: Vec<usize> = (first..=last).collect();
+    let offset = |i: usize| i as f32 - pos;
+    order.sort_by(|a, b| offset(*b).abs().total_cmp(&offset(*a).abs()));
+    let mut focus_quad = None;
+    for index in order {
+        let item = &items[index];
+        let d = offset(index);
+        let corners = flow::cover_corners(d);
+        let level = 1. - 0.16 * d.abs().min(3.);
+        let key = (!item.image.is_empty()).then(|| reborn_core::logo_key(&item.image));
+        let tex = match key {
+            Some(k) if ui.thumb_resident(k) => Some(Tex::Thumb(k)),
+            Some(k) => {
+                ui.want_logo(k, &item.image);
+                None
+            }
+            None => None,
+        };
+        let (tex, tint) = match tex {
+            Some(tex) => (tex, gray(level, 255)),
+            None => {
+                let base = components::placeholder_color(key.unwrap_or(index as u64 * 977));
+                (Tex::Solid, mix(base | 0xff, color::BG, 1. - level))
+            }
+        };
+        let r = flow::reflection_corners(corners);
+        let top = alpha(tint, 0x50);
+        c.draw
+            .push(warp(tex, [0; 4], r, [tint & !0xff, tint & !0xff, top, top]));
+        let at = c.draw.len();
+        c.draw.push(warp(tex, [0; 4], corners, [tint; 4]));
+        if index == focus {
+            focus_quad = Some(at);
+        }
+    }
+    let floor = flow::CENTRE_Y + flow::SIZE / 2.;
+    let clear = color::BG & !0xff;
+    c.draw.push(warp(
+        Tex::Solid,
+        [0; 4],
+        [
+            [0., floor + 4.],
+            [WIDTH, floor + 4.],
+            [WIDTH, floor + 52.],
+            [0., floor + 52.],
+        ],
+        [clear, clear, color::BG, color::BG],
+    ));
+    c.rect(0., floor + 52., WIDTH, HEIGHT - floor - 52., color::BG);
+    if interactive {
+        if let Some(at) = focus_quad {
+            c.mark_focus(at);
+        }
+    }
+    let d = focus as f32 - pos;
+    let (x, shown) = (flow::centre_x(d), 1. - d.abs().min(1.) * 0.6);
+    if c.skin_captions {
+        c.flow_caption = Some((x - flow::centre_x(0.), shown));
+    }
+    if let Some([title, artist, detail]) = captions(ui, m, tracks).filter(|_| !c.skin_captions) {
+        for (y, line, face, colour) in [
+            (270., title, Face::S20, color::TEXT),
+            (298., artist, Face::R15, color::MUTED),
+            (324., detail, Face::R13, color::DIM),
+        ] {
+            let line = text::fit(face, &line, 440.);
+            c.text_center(x, y + face.mid_offset(), &line, face, fade(colour, shown));
+        }
+    }
 }

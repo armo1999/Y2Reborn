@@ -946,3 +946,18 @@ pub(crate) fn letter_jump_in(letters: &[char], from: usize, forward: bool) -> Op
     }
     Some(i)
 }
+
+impl Ui {
+    /// Spotify's Albums, loaded: shown as Cover Flow.
+    pub(crate) fn spotify_flow(&self, m: &AppModel) -> bool {
+        let s = &self.spotify;
+        m.screen == Screen::SpotifyList
+            && matches!(
+                s.last_request,
+                Some(reborn_core::spotify::SpotifyRequest::Albums)
+            )
+            && !s.loading
+            && s.error.is_none()
+            && !s.items.is_empty()
+    }
+}

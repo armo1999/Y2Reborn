@@ -88,6 +88,9 @@ fn native_screen(
             views_playing::now_playing(c, ui, m, tracks, has_art, interactive)
         }
         Screen::Home => views_library::home(c, ui, m, tracks, has_art, interactive),
+        Screen::SpotifyList if ui.spotify_flow(m) => {
+            crate::views_coverflow::spotify_albums(c, ui, m, tracks, interactive)
+        }
         Screen::Music => views_library::music(c, ui, m, tracks, interactive),
         Screen::Albums
         | Screen::Artists
@@ -152,7 +155,7 @@ fn spotify_letter(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
 }
 
 /// The skin layout names for the current screen, most specific first.
-fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'static str] {
+fn layout_keys(ui: &Ui, m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'static str] {
     let paged = page.is_some_and(|p| p.hero.is_some() || !p.facts.is_empty());
     macro_rules! keys {
         ($own:literal) => {
@@ -171,6 +174,8 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::Home => &["home", "list"],
         // Customize > Cover Flow: albums and audiobooks alike (8.36).
         Screen::Albums | Screen::Audiobooks if crate::cover_flow(m) && !empty => &["cover_flow"],
+        // Spotify's Albums: always Cover Flow, as the iPod's album showcase.
+        Screen::SpotifyList if ui.spotify_flow(m) => &["cover_flow"],
         Screen::Albums => &["albums", "list"],
         Screen::Artists => &["artists", "list"],
         Screen::Genres => &["genres", "list"],
@@ -308,7 +313,7 @@ pub(crate) fn skin_layout<'s>(
     let page = skin_page(ui, m, tracks);
     let empty =
         matches!(m.screen, Screen::Albums | Screen::Audiobooks) && ui.row_count(m, tracks) == 0;
-    layout_keys(m, page.as_ref(), empty)
+    layout_keys(ui, m, page.as_ref(), empty)
         .iter()
         .find_map(|k| skin.layout(k).map(|l| (*k, l)))
         .map(|(k, l)| (k, l, page))
@@ -351,7 +356,7 @@ fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) 
     match skin_layout(skin, ui, m, tracks) {
         Some((_, layout, page)) => {
             let empty = m.screen == Screen::Albums && ui.row_count(m, tracks) == 0;
-            keys = layout_keys(m, page.as_ref(), empty);
+            keys = layout_keys(ui, m, page.as_ref(), empty);
             let native = |c: &mut Canvas| native_screen(c, ui, m, tracks, has_art, interactive);
             let scene = Scene {
                 ui,

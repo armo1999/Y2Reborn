@@ -803,7 +803,8 @@ pub fn album(v: &Value) -> Option<SpotifyItem> {
         Some(n) => format!("{n} songs"),
         None => "Album".into(),
     };
-    item.image = small_image(&v["images"]);
+    // About 300 px: Cover Flow shows albums large.
+    item.image = largest_image(&v["images"]);
     Some(item)
 }
 
