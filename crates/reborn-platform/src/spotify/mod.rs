@@ -440,21 +440,66 @@ impl Client {
         self.pages("/me/tracks?limit=50", |entry| track(&entry["track"], None))
     }
 
-    /// Songs, then albums, then playlists (Development Mode answers at most ten of each).
+    pub fn albums(&mut self) -> Result<Vec<SpotifyItem>, Error> {
+        self.pages("/me/albums?limit=50", |entry| album(&entry["album"]))
+    }
+
+    /// Spotify's best match first, then songs, artists, albums and playlists (Development
+    /// Mode answers at most ten of each).
     pub fn search(&mut self, query: &str) -> Result<Vec<SpotifyItem>, Error> {
         let path = format!(
-            "/search?q={}&type=track,album,playlist&limit=10",
+            "/search?q={}&type=track,artist,album,playlist&limit=10&best_match=true",
             form_encode(query)
         );
         let v = self.call("GET", &path, None)?;
         let list = |key: &str| v[key]["items"].as_array().cloned().unwrap_or_default();
-        let mut out: Vec<SpotifyItem> = list("tracks")
+        let mut out: Vec<SpotifyItem> = v["best_match"]["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(any_kind)
+            .take(1)
+            .collect();
+        let more: Vec<SpotifyItem> = list("tracks")
             .iter()
             .filter_map(|t| track(t, None))
+            .chain(list("artists").iter().filter_map(artist))
+            .chain(list("albums").iter().filter_map(album))
+            .chain(list("playlists").iter().filter_map(playlist))
             .collect();
-        out.extend(list("albums").iter().filter_map(album));
-        out.extend(list("playlists").iter().filter_map(playlist));
+        for item in more {
+            if !out.iter().any(|o| o.uri == item.uri) {
+                out.push(item);
+            }
+        }
         Ok(out)
+    }
+
+    /// The next ten songs for `query`, from `offset`.
+    pub fn more_songs(&mut self, query: &str, offset: usize) -> Result<Vec<SpotifyItem>, Error> {
+        let path = format!(
+            "/search?q={}&type=track&limit=10&offset={offset}",
+            form_encode(query)
+        );
+        let v = self.call("GET", &path, None)?;
+        Ok(v["tracks"]["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| track(t, None))
+            .collect())
+    }
+
+    /// An artist's albums and singles, newest first as Spotify lists them.
+    pub fn artist_albums(&mut self, item: &SpotifyItem) -> Result<Vec<SpotifyItem>, Error> {
+        if !item.id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(Error::Spotify(0, "unexpected id".into()));
+        }
+        let path = format!(
+            "/artists/{}/albums?include_groups=album,single&limit=10",
+            item.id
+        );
+        self.pages(&path, album)
     }
 
     /// A playlist's or an album's songs.
@@ -480,7 +525,7 @@ impl Client {
                     track(t, None)
                 })
             }
-            SpotifyKind::Track => Ok(vec![]),
+            SpotifyKind::Track | SpotifyKind::Artist => Ok(vec![]),
         }
     }
 
@@ -637,6 +682,23 @@ pub fn album(v: &Value) -> Option<SpotifyItem> {
     };
     item.image = small_image(&v["images"]);
     Some(item)
+}
+
+pub fn artist(v: &Value) -> Option<SpotifyItem> {
+    let mut item = base(v, SpotifyKind::Artist)?;
+    item.image = small_image(&v["images"]);
+    Some(item)
+}
+
+/// A search's best match, of whichever kind it is.
+fn any_kind(v: &Value) -> Option<SpotifyItem> {
+    match v["type"].as_str()? {
+        "track" => track(v, None),
+        "artist" => artist(v),
+        "album" => album(v),
+        "playlist" => playlist(v),
+        _ => None,
+    }
 }
 
 pub fn playlist(v: &Value) -> Option<SpotifyItem> {

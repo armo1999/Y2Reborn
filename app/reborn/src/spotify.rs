@@ -22,6 +22,8 @@ const SIGN_IN_FOR: Duration = Duration::from_secs(10 * 60);
 enum Reply {
     Items(u64, Result<Vec<SpotifyItem>, Error>),
     Tracks(u64, Result<Vec<SpotifyItem>, Error>),
+    Artist(u64, Result<Vec<SpotifyItem>, Error>),
+    More(u64, Result<Vec<SpotifyItem>, Error>),
     Started(Result<(), Error>),
     Playing(Result<Option<Playing>, Error>),
     Name(String),
@@ -190,7 +192,10 @@ impl Runtime {
                 self.ui.spotify.tracks.clear();
                 self.ui.flash("Signed out of Spotify");
             }
-            SpotifyRequest::Playlists | SpotifyRequest::Liked | SpotifyRequest::Search(_) => {
+            SpotifyRequest::Playlists
+            | SpotifyRequest::Liked
+            | SpotifyRequest::Albums
+            | SpotifyRequest::Search(_) => {
                 let sequence = STATE.with_borrow_mut(|s| {
                     s.sequence += 1;
                     s.sequence
@@ -201,10 +206,45 @@ impl Runtime {
                         match request {
                             SpotifyRequest::Playlists => c.playlists(),
                             SpotifyRequest::Liked => c.liked(),
+                            SpotifyRequest::Albums => c.albums(),
                             SpotifyRequest::Search(text) => c.search(&text),
                             _ => Ok(vec![]),
                         },
                     )
+                })?;
+            }
+            SpotifyRequest::MoreSongs => {
+                let Some(SpotifyRequest::Search(query)) = self.ui.spotify.last_request.clone()
+                else {
+                    self.ui.spotify.more_loading = false;
+                    return Ok(());
+                };
+                let offset = self
+                    .ui
+                    .spotify
+                    .items
+                    .iter()
+                    .filter(|i| i.is_track())
+                    .count();
+                let sequence = STATE.with_borrow(|s| s.sequence);
+                self.spotify_spawn("spotify-more", move |c| {
+                    Reply::More(sequence, c.more_songs(&query, offset))
+                })?;
+            }
+            SpotifyRequest::Artist(index) => {
+                let item = self
+                    .ui
+                    .spotify
+                    .items
+                    .get(index)
+                    .cloned()
+                    .ok_or("Not found")?;
+                let sequence = STATE.with_borrow_mut(|s| {
+                    s.sequence += 1;
+                    s.sequence
+                });
+                self.spotify_spawn("spotify-artist", move |c| {
+                    Reply::Artist(sequence, c.artist_albums(&item))
                 })?;
             }
             SpotifyRequest::Open(index) => {
@@ -386,7 +426,12 @@ impl Runtime {
     fn spotify_reply(&mut self, reply: Reply) {
         let sequence = STATE.with_borrow(|s| s.sequence);
         match reply {
-            Reply::Items(n, result) | Reply::Tracks(n, result) if n != sequence => {
+            Reply::Items(n, result)
+            | Reply::Tracks(n, result)
+            | Reply::Artist(n, result)
+            | Reply::More(n, result)
+                if n != sequence =>
+            {
                 let _ = result;
             }
             Reply::Items(_, result) => {
@@ -397,6 +442,37 @@ impl Runtime {
                         self.ui.spotify.error = Some(e.message());
                         self.spotify_error(&e);
                     }
+                }
+            }
+            Reply::Artist(_, result) => {
+                self.ui.spotify.loading = false;
+                match result {
+                    Ok(albums) => self.ui.spotify.artist = albums,
+                    Err(e) => {
+                        self.ui.spotify.error = Some(e.message());
+                        self.spotify_error(&e);
+                    }
+                }
+            }
+            Reply::More(_, result) => {
+                self.ui.spotify.more_loading = false;
+                match result {
+                    Ok(songs) => {
+                        let items = &mut self.ui.spotify.items;
+                        let fresh: Vec<SpotifyItem> = songs
+                            .into_iter()
+                            .filter(|s| !items.iter().any(|i| i.uri == s.uri))
+                            .collect();
+                        if fresh.is_empty() {
+                            self.ui.spotify.no_more = true;
+                        }
+                        let at = items
+                            .iter()
+                            .rposition(|i| i.is_track())
+                            .map_or(0, |p| p + 1);
+                        items.splice(at..at, fresh);
+                    }
+                    Err(e) => self.ui.flash(e.message()),
                 }
             }
             Reply::Tracks(_, result) => {

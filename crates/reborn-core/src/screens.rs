@@ -91,6 +91,8 @@ pub enum Screen {
     SpotifyList,
     /// The songs of a Spotify playlist or album (its name is in the navigation filter).
     SpotifyTracks,
+    /// A Spotify artist's albums and singles (the artist's name is in the navigation filter).
+    SpotifyArtist,
     /// Remote Library: Search and All Albums of a home server's catalog.
     RemoteLibrary,
     /// A Remote Library search's albums and songs.

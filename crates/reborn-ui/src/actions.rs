@@ -857,9 +857,10 @@ impl Ui {
             }
             Screen::Bluetooth => return self.bluetooth_select(m, key),
             Screen::Wifi => return self.wifi_select(m, key),
-            Screen::Spotify | Screen::SpotifyList | Screen::SpotifyTracks => {
-                return self.spotify_select(m, key)
-            }
+            Screen::Spotify
+            | Screen::SpotifyList
+            | Screen::SpotifyTracks
+            | Screen::SpotifyArtist => return self.spotify_select(m, key),
             Screen::RemoteLibrary | Screen::RemoteResults | Screen::RemoteAlbum => {
                 return self.remote_select(m, key)
             }

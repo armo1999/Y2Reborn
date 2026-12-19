@@ -394,3 +394,24 @@ fn speaker_link_page_takes_the_pasted_address_and_leaves_the_token() {
     assert!(stdin.contains("code=CODE"));
     assert!(stdin.contains(speaker::CLIENT_ID));
 }
+
+#[test]
+fn search_reads_the_best_match_and_artists_of_any_kind() {
+    let artist = serde_json::json!({
+        "type": "artist", "uri": "spotify:artist:abc123", "id": "abc123", "name": "Mac DeMarco",
+        "images": [{"url": "https://i.scdn.co/a", "width": 160}]
+    });
+    let item = any_kind(&artist).unwrap();
+    assert_eq!(item.kind, SpotifyKind::Artist);
+    assert_eq!(item.kind_summary(), "Artist");
+    let album = serde_json::json!({
+        "type": "album", "uri": "spotify:album:x1", "id": "x1", "name": "Salad Days",
+        "total_tracks": 11, "artists": [{"name": "Mac DeMarco"}], "images": []
+    });
+    let item = any_kind(&album).unwrap();
+    assert_eq!(item.kind_summary(), "Album · Mac DeMarco");
+    assert!(
+        any_kind(&serde_json::json!({"type": "show", "uri": "u", "id": "i", "name": "n"}))
+            .is_none()
+    );
+}

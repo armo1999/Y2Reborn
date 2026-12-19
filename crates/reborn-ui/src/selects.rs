@@ -239,6 +239,8 @@ impl Ui {
         use reborn_core::spotify::SpotifyRequest;
         let list = |m: &mut AppModel, ui: &mut Self, title: &str, request: SpotifyRequest| {
             ui.spotify.items.clear();
+            ui.spotify.no_more = false;
+            ui.spotify.more_loading = false;
             ui.spotify.loading = true;
             ui.spotify.error = None;
             ui.spotify.last_request = Some(request.clone());
@@ -259,6 +261,14 @@ impl Ui {
             "spotify_link" => Effect::Spotify(SpotifyRequest::LinkSpeaker),
             "spotify_playlists" => list(m, self, "Playlists", SpotifyRequest::Playlists),
             "spotify_liked" => list(m, self, "Liked Songs", SpotifyRequest::Liked),
+            "spotify_albums" => list(m, self, "Albums", SpotifyRequest::Albums),
+            "spotify_more" => {
+                if self.spotify.more_loading {
+                    return Effect::None;
+                }
+                self.spotify.more_loading = true;
+                Effect::Spotify(SpotifyRequest::MoreSongs)
+            }
             "spotify_search" => {
                 self.keyboard = Some(keyboard::Keyboard::new(
                     keyboard::Purpose::SpotifySearch,
@@ -289,6 +299,29 @@ impl Ui {
             _ => {
                 if let Some(i) = index("spotify_open:") {
                     let Some(item) = self.spotify.items.get(i).cloned() else {
+                        return Effect::None;
+                    };
+                    self.spotify.opened = Some(item.clone());
+                    self.spotify.tracks.clear();
+                    self.spotify.loading = true;
+                    self.spotify.error = None;
+                    self.spotify.last_request = Some(SpotifyRequest::Open(i));
+                    Self::go(m, Screen::SpotifyTracks, &item.name);
+                    return Effect::Spotify(SpotifyRequest::Open(i));
+                }
+                if let Some(i) = index("spotify_artist:") {
+                    let Some(item) = self.spotify.items.get(i).cloned() else {
+                        return Effect::None;
+                    };
+                    self.spotify.artist.clear();
+                    self.spotify.loading = true;
+                    self.spotify.error = None;
+                    self.spotify.last_request = Some(SpotifyRequest::Artist(i));
+                    Self::go(m, Screen::SpotifyArtist, &item.name);
+                    return Effect::Spotify(SpotifyRequest::Artist(i));
+                }
+                if let Some(i) = index("spotify_artist_open:") {
+                    let Some(item) = self.spotify.artist.get(i).cloned() else {
                         return Effect::None;
                     };
                     self.spotify.opened = Some(item.clone());

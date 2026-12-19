@@ -12,6 +12,7 @@ pub enum SpotifyKind {
     Track,
     Playlist,
     Album,
+    Artist,
 }
 
 /// One row of a Spotify list.
@@ -40,6 +41,20 @@ impl SpotifyItem {
             (true, true) => String::new(),
         }
     }
+    /// The row's second line in a search, which mixes kinds: "Artist", "Album · …".
+    pub fn kind_summary(&self) -> String {
+        let kind = match self.kind {
+            SpotifyKind::Track => return self.summary(),
+            SpotifyKind::Album => "Album",
+            SpotifyKind::Playlist => "Playlist",
+            SpotifyKind::Artist => return "Artist".into(),
+        };
+        if self.detail.is_empty() {
+            kind.into()
+        } else {
+            format!("{kind} · {}", self.detail)
+        }
+    }
     pub fn is_track(&self) -> bool {
         self.kind == SpotifyKind::Track
     }
@@ -56,7 +71,13 @@ pub enum SpotifyRequest {
     SignOut,
     Playlists,
     Liked,
+    /// The albums saved in the library.
+    Albums,
     Search(String),
+    /// Ten more songs for the last search.
+    MoreSongs,
+    /// The albums and singles of the artist at this index of the list.
+    Artist(usize),
     /// Open the playlist or album at this index of the list (Playlists, Liked Songs, a search).
     Open(usize),
     /// Play the song at this index of the list, and its other songs after it.

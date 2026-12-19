@@ -748,6 +748,7 @@ pub const LAYOUTS: &[&str] = &[
     "spotify",
     "spotify_list",
     "spotify_tracks",
+    "spotify_artist",
     // Overlays.
     "sheet",
     "dialog",

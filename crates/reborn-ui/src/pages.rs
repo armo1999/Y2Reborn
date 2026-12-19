@@ -219,6 +219,7 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::RadioCategories => radio::radio_categories(ui),
         Screen::Spotify => spotify::spotify_menu(ui),
         Screen::SpotifyList => spotify::spotify_list(ui),
+        Screen::SpotifyArtist => spotify::spotify_artist(ui),
         Screen::SpotifyTracks => spotify::spotify_tracks(ui),
         Screen::RemoteLibrary => crate::remote::menu(ui, m),
         Screen::RemoteResults => crate::remote::results(ui),

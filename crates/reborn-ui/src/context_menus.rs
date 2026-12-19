@@ -619,6 +619,8 @@ impl Ui {
                         let title = format!("“{text}”");
                         let request = reborn_core::spotify::SpotifyRequest::Search(text);
                         self.spotify.items.clear();
+                        self.spotify.no_more = false;
+                        self.spotify.more_loading = false;
                         self.spotify.loading = true;
                         self.spotify.error = None;
                         self.spotify.last_request = Some(request.clone());

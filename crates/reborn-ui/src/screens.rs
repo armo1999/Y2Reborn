@@ -183,6 +183,7 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::Spotify => keys!("spotify"),
         Screen::SpotifyList => keys!("spotify_list"),
         Screen::SpotifyTracks => keys!("spotify_tracks"),
+        Screen::SpotifyArtist => keys!("spotify_artist"),
         Screen::RemoteLibrary => keys!("remote_library"),
         Screen::RemoteResults => keys!("remote_results"),
         Screen::RemoteAlbum => keys!("remote_album"),
@@ -842,8 +843,12 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::RemoteResults | Screen::RemoteAlbum if !filter.is_empty() => filter.to_owned(),
         Screen::RemoteResults | Screen::RemoteAlbum => "Remote Library".into(),
         Screen::Gym => "Gym".into(),
-        Screen::SpotifyList | Screen::SpotifyTracks if !filter.is_empty() => filter.to_owned(),
-        Screen::SpotifyList | Screen::SpotifyTracks => "Spotify".into(),
+        Screen::SpotifyList | Screen::SpotifyTracks | Screen::SpotifyArtist
+            if !filter.is_empty() =>
+        {
+            filter.to_owned()
+        }
+        Screen::SpotifyList | Screen::SpotifyTracks | Screen::SpotifyArtist => "Spotify".into(),
         Screen::Playlists => "Playlists".into(),
         Screen::Playlist => std::path::Path::new(filter)
             .file_stem()

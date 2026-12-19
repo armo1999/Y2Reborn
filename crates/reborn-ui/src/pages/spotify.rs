@@ -1,7 +1,7 @@
 //! Spotify's pages: sign-in, the menu, a list (Playlists, Liked Songs, a search) and the songs of a
 //! playlist or album. The sign-in's QR code is drawn by `views_settings::spotify_code`.
 use super::*;
-use reborn_core::spotify::SpotifyRequest;
+use reborn_core::spotify::{SpotifyKind, SpotifyRequest};
 
 /// Signing in needs the player's own address on the QR code; the rest needs a sign-in.
 pub(super) fn spotify_menu(ui: &Ui) -> Page {
@@ -39,13 +39,18 @@ pub(super) fn spotify_menu(ui: &Ui) -> Page {
         rows.push(row("Now Playing", "spotify_now", now.clone()));
     }
     rows.extend([
-        row("Search", "spotify_search", "Songs, albums and playlists"),
+        row(
+            "Search",
+            "spotify_search",
+            "Songs, artists, albums and playlists",
+        ),
         row(
             "Playlists",
             "spotify_playlists",
             "Yours and the ones you follow",
         ),
         row("Liked Songs", "spotify_liked", ""),
+        row("Albums", "spotify_albums", "The ones you've saved"),
         row("Sign Out", "spotify_signout", user.clone()),
     ]);
     Page::rows(rows)
@@ -77,21 +82,65 @@ pub(super) fn spotify_list(ui: &Ui) -> Page {
         let body = match s.last_request {
             Some(SpotifyRequest::Liked) => "Songs you like on Spotify show up here.",
             Some(SpotifyRequest::Playlists) => "Playlists you make or follow show up here.",
+            Some(SpotifyRequest::Albums) => "Albums you save on Spotify show up here.",
             _ => "Try other words.",
         };
         return Page::hero("Nothing Here", body).with_rows(back());
     }
+    let search = matches!(s.last_request, Some(SpotifyRequest::Search(_)));
+    let mut rows: Vec<Item> = s
+        .items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            let key = match item.kind {
+                SpotifyKind::Track => format!("spotify_item:{i}"),
+                SpotifyKind::Artist => format!("spotify_artist:{i}"),
+                _ => format!("spotify_open:{i}"),
+            };
+            let detail = if search {
+                item.kind_summary()
+            } else {
+                item.summary()
+            };
+            row(&item.name, &key, detail)
+        })
+        .collect();
+    if search && !s.no_more {
+        let at = s
+            .items
+            .iter()
+            .rposition(|i| i.is_track())
+            .map_or(0, |p| p + 1);
+        let label = if s.more_loading {
+            "Loading More Songs…"
+        } else {
+            "More Songs"
+        };
+        rows.insert(at, row(label, "spotify_more", ""));
+    }
+    Page::rows(rows)
+}
+
+pub(super) fn spotify_artist(ui: &Ui) -> Page {
+    let s = &ui.spotify;
+    if let Some(page) = waiting(s) {
+        return page;
+    }
+    if s.artist.is_empty() {
+        return Page::hero("Nothing Here", "Spotify has no albums for this artist.")
+            .with_rows(back());
+    }
     Page::rows(
-        s.items
+        s.artist
             .iter()
             .enumerate()
-            .map(|(i, item)| {
-                let key = if item.is_track() {
-                    format!("spotify_item:{i}")
-                } else {
-                    format!("spotify_open:{i}")
-                };
-                row(&item.name, &key, item.summary())
+            .map(|(i, a)| {
+                row(
+                    &a.name,
+                    &format!("spotify_artist_open:{i}"),
+                    a.extra.clone(),
+                )
             })
             .collect(),
     )
