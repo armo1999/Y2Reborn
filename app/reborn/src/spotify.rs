@@ -8,9 +8,16 @@
 //! so librespot does not keep playing into nothing.
 use crate::*;
 use reborn_core::spotify::{SpotifyItem, SpotifyRequest, SPOTIFY_URL};
-use reborn_platform::spotify::{self, Client, Error, Playing, SignIn};
+use reborn_platform::spotify::{self, Client, Error, Listing, Playing, SignIn};
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+
+/// The list request answered now; a list arriving page by page stops when another is asked for.
+static CURRENT: AtomicU64 = AtomicU64::new(0);
+/// How long Spotify's own shuffle and repeat are not read back after one was changed here (the
+/// next answer may still hold the old one).
+const SETTING_HOLD: Duration = Duration::from_secs(4);
 
 /// How often Now Playing asks what Spotify plays.
 const POLL_EVERY: Duration = Duration::from_secs(3);
@@ -19,9 +26,23 @@ const OPEN_WAIT: Duration = Duration::from_secs(4);
 /// How long the sign-in code stays on screen.
 const SIGN_IN_FOR: Duration = Duration::from_secs(10 * 60);
 
+// A song's row rides along with Now Playing's answer; replies are few.
+#[allow(clippy::large_enum_variant)]
 enum Reply {
     Items(u64, Result<Vec<SpotifyItem>, Error>),
-    Tracks(u64, Result<Vec<SpotifyItem>, Error>),
+    /// One page of a long list: for the opened playlist or album (`tracks`) or the list; the
+    /// first page replaces what was there.
+    Page {
+        sequence: u64,
+        tracks: bool,
+        first: bool,
+        done: bool,
+        items: Result<Vec<SpotifyItem>, Error>,
+    },
+    /// Whether this song is in Liked Songs.
+    Liked(String, bool),
+    /// Like or Unlike failed: the song is as it was (in Liked Songs or not).
+    LikeFailed(String, bool, Error),
     Artist(u64, Result<Vec<SpotifyItem>, Error>),
     More(u64, Result<Vec<SpotifyItem>, Error>),
     /// Liked songs and saved albums, for Artists.
@@ -52,6 +73,8 @@ struct State {
     open_by: Option<Instant>,
     /// The songs (addresses) of what was played last, in order: Now Playing's "3 of 9".
     context: Vec<String>,
+    /// Shuffle or repeat was changed here: polls leave them alone until then.
+    setting_held: Option<Instant>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -68,6 +91,7 @@ impl Default for State {
             speaker_checked: None,
             open_by: None,
             context: vec![],
+            setting_held: None,
         }
     }
 }
@@ -88,6 +112,22 @@ fn station(image: &str) -> reborn_core::RadioStation {
 
 pub(crate) fn is_spotify(track: &Track) -> bool {
     track.is_radio() && track.path.as_os_str() == SPOTIFY_URL
+}
+
+/// A new list request: older answers, and pages still coming for them, are dropped.
+fn next_sequence() -> u64 {
+    STATE.with_borrow_mut(|s| {
+        s.sequence += 1;
+        CURRENT.store(s.sequence, Ordering::SeqCst);
+        s.sequence
+    })
+}
+
+/// A seed for shuffling from the clock.
+fn seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_nanos() as u64)
 }
 
 impl Runtime {
@@ -197,22 +237,28 @@ impl Runtime {
                 self.ui.spotify.tracks.clear();
                 self.ui.flash("Signed out of Spotify");
             }
-            SpotifyRequest::Playlists
-            | SpotifyRequest::Liked
-            | SpotifyRequest::Albums
-            | SpotifyRequest::Search(_) => {
-                let sequence = STATE.with_borrow_mut(|s| {
-                    s.sequence += 1;
-                    s.sequence
-                });
+            SpotifyRequest::Playlists | SpotifyRequest::Liked => {
+                let listing = if request == SpotifyRequest::Liked {
+                    Listing::Liked
+                } else {
+                    Listing::Playlists
+                };
+                self.spotify_pages(listing, false)?;
+            }
+            SpotifyRequest::Albums | SpotifyRequest::Search(_) | SpotifyRequest::Recent => {
+                let sequence = next_sequence();
                 self.spotify_spawn("spotify-list", move |c| {
                     Reply::Items(
                         sequence,
                         match request {
-                            SpotifyRequest::Playlists => c.playlists(),
-                            SpotifyRequest::Liked => c.liked(),
+                            SpotifyRequest::Recent => c.recent(),
                             SpotifyRequest::Albums => c.albums().map(|mut a| {
-                                a.sort_by_cached_key(|i| sort_name(&i.name));
+                                a.sort_by_cached_key(|i| {
+                                    reborn_core::sort::sort_key(
+                                        &i.name,
+                                        reborn_core::sort::SortAs::Title,
+                                    )
+                                });
                                 a
                             }),
                             SpotifyRequest::Search(text) => c.search(&text),
@@ -222,10 +268,7 @@ impl Runtime {
                 })?;
             }
             SpotifyRequest::Artists => {
-                let sequence = STATE.with_borrow_mut(|s| {
-                    s.sequence += 1;
-                    s.sequence
-                });
+                let sequence = next_sequence();
                 self.spotify_spawn("spotify-library", move |c| {
                     Reply::Library(
                         sequence,
@@ -244,7 +287,7 @@ impl Runtime {
                 let chosen = self.ui.spotify.artist.get(index).ok_or("Not found")?;
                 let offset = songs.iter().position(|s| s.uri == chosen.uri).unwrap_or(0);
                 let uris = songs.iter().map(|s| s.uri.clone()).collect();
-                self.spotify_play(uris, None, offset)?;
+                self.spotify_play(uris, None, offset, self.spotify_unshuffle())?;
             }
             SpotifyRequest::MoreSongs => {
                 let Some(SpotifyRequest::Search(query)) = self.ui.spotify.last_request.clone()
@@ -264,18 +307,19 @@ impl Runtime {
                     Reply::More(sequence, c.more_songs(&query, offset))
                 })?;
             }
-            SpotifyRequest::Artist(index) => {
-                let item = self
-                    .ui
-                    .spotify
-                    .items
-                    .get(index)
-                    .cloned()
-                    .ok_or("Not found")?;
-                let sequence = STATE.with_borrow_mut(|s| {
-                    s.sequence += 1;
-                    s.sequence
-                });
+            SpotifyRequest::Artist(_) | SpotifyRequest::GoArtist(_) => {
+                let item = match request {
+                    SpotifyRequest::GoArtist(item) => item,
+                    SpotifyRequest::Artist(index) => self
+                        .ui
+                        .spotify
+                        .items
+                        .get(index)
+                        .cloned()
+                        .ok_or("Not found")?,
+                    _ => return Ok(()),
+                };
+                let sequence = next_sequence();
                 self.spotify_spawn("spotify-artist", move |c| {
                     Reply::Artist(sequence, c.artist_albums(&item))
                 })?;
@@ -288,13 +332,7 @@ impl Runtime {
                     .clone()
                     .or_else(|| self.ui.spotify.items.get(index).cloned())
                     .ok_or("Not found")?;
-                let sequence = STATE.with_borrow_mut(|s| {
-                    s.sequence += 1;
-                    s.sequence
-                });
-                self.spotify_spawn("spotify-open", move |c| {
-                    Reply::Tracks(sequence, c.open(&item))
-                })?;
+                self.spotify_pages(Listing::Opened(Box::new(item)), true)?;
             }
             SpotifyRequest::PlayItem(index) => {
                 // The songs of the list from this one on (albums and playlists skipped).
@@ -308,7 +346,7 @@ impl Runtime {
                 let chosen = self.ui.spotify.items.get(index).ok_or("Not found")?;
                 let offset = songs.iter().position(|s| s.uri == chosen.uri).unwrap_or(0);
                 let uris = songs.iter().map(|s| s.uri.clone()).collect();
-                self.spotify_play(uris, None, offset)?;
+                self.spotify_play(uris, None, offset, self.spotify_unshuffle())?;
             }
             SpotifyRequest::PlayTrack(index) => {
                 let opened = self.ui.spotify.opened.clone().ok_or("Not found")?;
@@ -321,23 +359,135 @@ impl Runtime {
                     .ok_or("Not found")?
                     .uri
                     .clone();
-                self.spotify_play(vec![song], Some(opened.uri), 0)?;
+                self.spotify_play(vec![song], Some(opened.uri), 0, self.spotify_unshuffle())?;
             }
             SpotifyRequest::PlayAll => {
                 let opened = self.ui.spotify.opened.clone().ok_or("Not found")?;
-                self.spotify_play(vec![], Some(opened.uri), 0)?;
+                self.spotify_play(vec![], Some(opened.uri), 0, self.spotify_unshuffle())?;
+            }
+            SpotifyRequest::ShuffleOpened => {
+                let opened = self.ui.spotify.opened.clone().ok_or("Not found")?;
+                // A random first song: Spotify's shuffle goes on from whatever plays first.
+                let tracks = &self.ui.spotify.tracks;
+                let first: Vec<String> = if tracks.is_empty() {
+                    vec![]
+                } else {
+                    vec![tracks[(seed() % tracks.len() as u64) as usize].uri.clone()]
+                };
+                self.spotify_play(first, Some(opened.uri), 0, Some(true))?;
+            }
+            SpotifyRequest::ShuffleList => {
+                let mut songs: Vec<String> = self
+                    .ui
+                    .spotify
+                    .items
+                    .iter()
+                    .filter(|i| i.is_track())
+                    .map(|i| i.uri.clone())
+                    .collect();
+                if songs.is_empty() {
+                    return Err("No songs to shuffle".into());
+                }
+                reborn_core::queue::shuffle_from(&mut songs, 0, seed());
+                self.spotify_play(songs, None, 0, Some(true))?;
+            }
+            SpotifyRequest::SetShuffle(on) => {
+                self.ui.spotify.shuffle = on;
+                self.spotify_setting("spotify-shuffle", move |c| c.set_shuffle(on, None));
+            }
+            SpotifyRequest::SetRepeat(repeat) => {
+                self.ui.spotify.repeat = repeat;
+                self.spotify_setting("spotify-repeat", move |c| c.set_repeat(repeat));
+            }
+            SpotifyRequest::Queue(song) => {
+                self.spotify_spawn("spotify-queue", move |c| match c.queue(&song.uri) {
+                    Ok(()) => Reply::Name(String::new()),
+                    Err(e) => Reply::Control(e),
+                })?;
+            }
+            SpotifyRequest::Like(song, like) => {
+                self.spotify_spawn("spotify-like", move |c| match c.like(&song.uri, like) {
+                    Ok(()) => Reply::Liked(song.uri, like),
+                    Err(e) => Reply::LikeFailed(song.uri, !like, e),
+                })?;
             }
         }
         self.dirty.mark_render();
         Ok(())
     }
 
-    /// Ask Spotify to play on this player; the sound starts when it answers.
+    /// A shuffle or repeat change, sent to Spotify; polls leave it be for a moment.
+    fn spotify_setting(
+        &mut self,
+        name: &str,
+        op: impl FnOnce(&mut Client) -> Result<(), Error> + Send + 'static,
+    ) {
+        STATE.with_borrow_mut(|s| s.setting_held = Some(Instant::now() + SETTING_HOLD));
+        let _ = self.spotify_spawn(name, move |c| match op(c) {
+            Ok(()) => Reply::Name(String::new()),
+            Err(e) => Reply::Control(e),
+        });
+    }
+
+    /// Playing a song or a whole list plays it in order, as the iPod did: shuffle goes off.
+    fn spotify_unshuffle(&self) -> Option<bool> {
+        self.ui.spotify.shuffle.then_some(false)
+    }
+
+    /// A long list page by page: each page shows as it arrives, and the next is asked for only
+    /// while this list is still the one wanted. The client is free between pages, so a song
+    /// can be played meanwhile.
+    fn spotify_pages(&mut self, listing: Listing, tracks: bool) -> Result<(), String> {
+        if !listing.valid() {
+            return Err("Not found".into());
+        }
+        let client = self.spotify_client().ok_or("Sign in to Spotify first")?;
+        let reply = STATE.with_borrow(|s| s.replies.0.clone());
+        let sequence = next_sequence();
+        self.ui.spotify.paging = false;
+        std::thread::Builder::new()
+            .name("spotify-pages".into())
+            .spawn(move || {
+                let mut next = Some(listing.first());
+                let (mut first, mut count) = (true, 0);
+                while let Some(url) = next.take() {
+                    if CURRENT.load(Ordering::SeqCst) != sequence {
+                        return;
+                    }
+                    let page = {
+                        let mut c = client.lock().unwrap_or_else(|e| e.into_inner());
+                        c.page(&url, |v| listing.pick(v))
+                    };
+                    let (items, done) = match page {
+                        Ok((items, more)) => {
+                            count += items.len();
+                            next = more.filter(|_| count < spotify::MAX_PAGED_ROWS);
+                            (Ok(items), next.is_none())
+                        }
+                        Err(e) => (Err(e), true),
+                    };
+                    let _ = reply.send(Reply::Page {
+                        sequence,
+                        tracks,
+                        first,
+                        done,
+                        items,
+                    });
+                    first = false;
+                }
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    /// Ask Spotify to play on this player; the sound starts when it answers. `shuffle`: set
+    /// Spotify's shuffle so once the song plays.
     fn spotify_play(
         &mut self,
         uris: Vec<String>,
         context: Option<String>,
         offset: usize,
+        shuffle: Option<bool>,
     ) -> Result<(), String> {
         if !self.ui.online() {
             return Err("Connect to Wi-Fi to play Spotify".into());
@@ -352,6 +502,10 @@ impl Runtime {
         } else {
             uris.clone()
         };
+        if let Some(on) = shuffle {
+            self.ui.spotify.shuffle = on;
+            STATE.with_borrow_mut(|s| s.setting_held = Some(Instant::now() + SETTING_HOLD));
+        }
         STATE.with_borrow_mut(|s| s.context = context_songs);
         self.ui.spotify.place = None;
         // Up to 100 songs go with one request, starting with the chosen one.
@@ -371,7 +525,13 @@ impl Runtime {
                 }
             }
             let result = found.and_then(|device| match device {
-                Some(device) => c.play(&device, &uris, context.as_deref()),
+                Some(device) => {
+                    c.play(&device, &uris, context.as_deref())?;
+                    if let Some(on) = shuffle {
+                        let _ = c.set_shuffle(on, Some(&device));
+                    }
+                    Ok(())
+                }
                 None => Err(Error::Spotify(404, "No device".into())),
             });
             Reply::Started(result)
@@ -471,15 +631,66 @@ impl Runtime {
     fn spotify_reply(&mut self, reply: Reply) {
         let sequence = STATE.with_borrow(|s| s.sequence);
         match reply {
-            Reply::Items(n, result)
-            | Reply::Tracks(n, result)
-            | Reply::Artist(n, result)
-            | Reply::More(n, result)
+            Reply::Items(n, result) | Reply::Artist(n, result) | Reply::More(n, result)
                 if n != sequence =>
             {
                 let _ = result;
             }
             Reply::Library(n, _) if n != sequence => {}
+            Reply::Page { sequence: n, .. } if n != sequence => {}
+            Reply::Page {
+                tracks,
+                first,
+                done,
+                items,
+                ..
+            } => {
+                self.ui.spotify.loading = false;
+                self.ui.spotify.paging = !done;
+                match items {
+                    Ok(items) => {
+                        if !tracks
+                            && matches!(self.ui.spotify.last_request, Some(SpotifyRequest::Liked))
+                        {
+                            self.ui
+                                .spotify
+                                .liked
+                                .extend(items.iter().map(|i| i.uri.clone()));
+                        }
+                        let list = if tracks {
+                            &mut self.ui.spotify.tracks
+                        } else {
+                            &mut self.ui.spotify.items
+                        };
+                        if first {
+                            *list = items;
+                        } else {
+                            list.extend(items);
+                        }
+                    }
+                    Err(e) if first => {
+                        self.ui.spotify.error = Some(e.message());
+                        self.spotify_error(&e);
+                    }
+                    Err(e) => self.ui.flash(e.message()),
+                }
+            }
+            Reply::LikeFailed(uri, liked, e) => {
+                if liked {
+                    self.ui.spotify.liked.insert(uri);
+                } else {
+                    self.ui.spotify.liked.remove(&uri);
+                }
+                self.ui.flash(e.message());
+                self.spotify_error(&e);
+            }
+            Reply::Liked(uri, liked) => {
+                if liked {
+                    self.ui.spotify.liked.insert(uri);
+                } else {
+                    self.ui.spotify.liked.remove(&uri);
+                }
+            }
             Reply::Library(_, result) => {
                 self.ui.spotify.loading = false;
                 match result {
@@ -532,16 +743,6 @@ impl Runtime {
                         items.splice(at..at, fresh);
                     }
                     Err(e) => self.ui.flash(e.message()),
-                }
-            }
-            Reply::Tracks(_, result) => {
-                self.ui.spotify.loading = false;
-                match result {
-                    Ok(tracks) => self.ui.spotify.tracks = tracks,
-                    Err(e) => {
-                        self.ui.spotify.error = Some(e.message());
-                        self.spotify_error(&e);
-                    }
                 }
             }
             Reply::Started(Ok(())) => {
@@ -611,6 +812,19 @@ impl Runtime {
             })
         });
         self.ui.spotify.place = place;
+        if STATE.with_borrow(|s| s.setting_held.is_none_or(|t| Instant::now() >= t)) {
+            self.ui.spotify.shuffle = playing.shuffle;
+            self.ui.spotify.repeat = playing.repeat;
+        }
+        let new_song = self.ui.spotify.playing.as_ref().map(|p| &p.uri) != Some(&playing.uri);
+        if new_song {
+            let uri = playing.uri.clone();
+            let _ = self.spotify_spawn("spotify-liked", move |c| match c.is_liked(&uri) {
+                Ok(liked) => Reply::Liked(uri, liked),
+                Err(_) => Reply::Name(String::new()),
+            });
+        }
+        self.ui.spotify.playing = Some(playing.item.clone());
         self.ui.spotify.clock = Some(reborn_ui::SpotifyClock {
             progress_ms: playing.progress_ms,
             duration_ms: playing.duration_ms,
@@ -774,6 +988,7 @@ impl Runtime {
         }
         if !spotify {
             self.ui.spotify.now = None;
+            self.ui.spotify.playing = None;
             return;
         }
         let waiting = STATE.with_borrow(|s| s.open_by);
@@ -814,13 +1029,10 @@ impl Runtime {
     }
 }
 
-/// A name as the iPod sorted it: letters' case and a leading "The " ignored.
+/// An artist's name as the library sorts it: case, accents and a leading "The " ignored, so the
+/// fast-scroll letter matches the order.
 fn sort_name(name: &str) -> String {
-    let lower = name.to_lowercase();
-    lower
-        .strip_prefix("the ")
-        .map(str::to_owned)
-        .unwrap_or(lower)
+    reborn_core::sort::sort_key(name, reborn_core::sort::SortAs::Artist)
 }
 
 /// The artists of liked songs and saved albums, A to Z, each with how much of theirs is saved.

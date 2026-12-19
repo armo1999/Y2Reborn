@@ -6,6 +6,9 @@ impl Ui {
         let Some(current) = m.current() else {
             return vec![];
         };
+        if Self::spotify_plays(m) {
+            return self.spotify_playing_rows();
+        }
         if current.is_radio() {
             let key = if current.filename.is_empty() {
                 current.path.to_string_lossy().into_owned()
@@ -335,6 +338,9 @@ impl Ui {
                 .and_then(|target| self.row_at(m, tracks, target).map(|item| item.key))
         });
         let key = selected_key.as_deref();
+        if let Some(rows) = key.and_then(|k| self.spotify_song_rows(m, k)) {
+            return rows;
+        }
         if key == Some("selection") {
             return self.selection_menu(m);
         }

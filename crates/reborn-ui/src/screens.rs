@@ -57,6 +57,7 @@ pub fn draw(ui: &Ui, m: &AppModel, tracks: &[Track], has_art: bool) -> Vec<Quad>
     // The keyboard covers the whole screen: the screen under it is not drawn.
     if ui.keyboard.is_none() {
         native_screen(&mut c, ui, m, tracks, has_art, interactive);
+        spotify_letter(&mut c, ui, m, tracks);
     }
     overlays(&mut c, ui, m, tracks);
     crate::motion::apply(ui, m, &mut c);
@@ -138,6 +139,13 @@ fn native_screen(
             views_settings::screen(c, ui, m, tracks, interactive)
         }
         _ => views_system::page(c, ui, m, tracks, interactive),
+    }
+}
+
+/// Spotify's long lists show the fast-scroll letter as the library does.
+fn spotify_letter(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
+    if matches!(m.screen, Screen::SpotifyList | Screen::SpotifyTracks) {
+        views_library::letter_bubble(c, ui, m, tracks, m.navigation.focus);
     }
 }
 
@@ -360,6 +368,9 @@ fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) 
             }
         }
     }
+    let at = c.draw.len();
+    spotify_letter(&mut c, ui, m, tracks);
+    skin::remap(&mut c, at, &skin.palette, ui.cover_accent());
     skinned_overlays(&mut c, ui, skin, m, tracks, keys);
     // Only the skin's own lists move (#114): Reborn's drawing under a skin keeps still as before.
     c.moving.retain(|mark| match mark {

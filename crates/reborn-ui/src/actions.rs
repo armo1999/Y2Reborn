@@ -326,7 +326,13 @@ impl Ui {
         // fast as a long library list.
         let accelerate = m.navigation.modal.is_none()
             && (Self::is_catalog(m.screen)
-                || matches!(m.screen, Screen::TimeZone | Screen::Audiobooks))
+                || matches!(
+                    m.screen,
+                    Screen::TimeZone
+                        | Screen::Audiobooks
+                        | Screen::SpotifyList
+                        | Screen::SpotifyTracks
+                ))
             && self.row_count(m, tracks) >= ACCELERATED_LIST_MINIMUM;
         let now = Instant::now();
         // #30: while the letter shows, each detent goes to the next or the
@@ -335,7 +341,7 @@ impl Ui {
         let stay = m.settings.fast_scroll.stay();
         let lettered = accelerate && self.fast_scroll_until.is_some_and(|until| now < until);
         let forward = direction > 0;
-        if lettered && Self::lettered(m) && self.letter_too_soon(now, forward) {
+        if lettered && self.lettered(m) && self.letter_too_soon(now, forward) {
             // A fast spin's detents come 31 ms apart: one letter each crossed the alphabet in a
             // second. Within LETTER_PACE of the last letter the same way, a detent only keeps the
             // letter up; turning back jumps at once (Y2Linux #64, Y2Reborn #256).
@@ -389,8 +395,11 @@ impl Ui {
         tracks: &[Track],
         forward: bool,
     ) -> Option<usize> {
-        if !Self::lettered(m) {
+        if !self.lettered(m) {
             return None;
+        }
+        if let Some(letters) = self.spotify_letters(m) {
+            return letter_jump_in(&letters, m.navigation.focus, forward);
         }
         let mut c = self.catalog.borrow_mut();
         self.ensure_catalog(&mut c, m, tracks);
@@ -401,9 +410,10 @@ impl Ui {
     /// The A to Z lists that show the letter while scrolling fast: Songs
     /// (a genre's keep the library's order), Artists, Albums (a genre's too;
     /// #56: by artist, the artist's letter) and Folders.
-    pub(crate) fn lettered(m: &AppModel) -> bool {
+    pub(crate) fn lettered(&self, m: &AppModel) -> bool {
         m.navigation.modal.is_none()
             && match m.screen {
+                Screen::SpotifyList => self.spotify_letters(m).is_some(),
                 Screen::Albums => !Self::albums_by_row(m),
                 Screen::Artists | Screen::Folders => true,
                 Screen::Tracks => m.navigation.filter.is_empty(),
@@ -419,8 +429,11 @@ impl Ui {
 
     /// The letter row `index` files under in a lettered list (`initial`).
     pub(crate) fn row_letter(&self, m: &AppModel, tracks: &[Track], index: usize) -> Option<char> {
-        if !Self::lettered(m) {
+        if !self.lettered(m) {
             return None;
+        }
+        if let Some(letters) = self.spotify_letters(m) {
+            return letters.get(index).copied();
         }
         let mut c = self.catalog.borrow_mut();
         self.ensure_catalog(&mut c, m, tracks);
@@ -872,4 +885,53 @@ impl Ui {
         }
         Effect::None
     }
+}
+
+impl Ui {
+    /// Each row's letter in Spotify's Artists and Albums, which are A to Z; None elsewhere.
+    pub(crate) fn spotify_letters(&self, m: &AppModel) -> Option<Vec<char>> {
+        use reborn_core::spotify::SpotifyRequest;
+        let s = &self.spotify;
+        let by = match s.last_request {
+            Some(SpotifyRequest::Artists) => Screen::Artists,
+            Some(SpotifyRequest::Albums) => Screen::Albums,
+            _ => return None,
+        };
+        if m.screen != Screen::SpotifyList || s.loading || s.items.is_empty() {
+            return None;
+        }
+        Some(
+            s.items
+                .iter()
+                .map(|i| crate::initial(&i.name, by))
+                .collect(),
+        )
+    }
+}
+
+/// A letter jump in a list whose rows carry `letters` (#30): forward to the next letter's first
+/// row (the last row after the last letter), back to this letter's first row, else the one
+/// before's.
+pub(crate) fn letter_jump_in(letters: &[char], from: usize, forward: bool) -> Option<usize> {
+    let here = *letters.get(from)?;
+    if forward {
+        let mut i = from + 1;
+        while i < letters.len() && letters[i] == here {
+            i += 1;
+        }
+        return Some(i.min(letters.len() - 1));
+    }
+    let mut first = from;
+    while first > 0 && letters[first - 1] == here {
+        first -= 1;
+    }
+    if first < from || first == 0 {
+        return Some(first);
+    }
+    let before = letters[first - 1];
+    let mut i = first - 1;
+    while i > 0 && letters[i - 1] == before {
+        i -= 1;
+    }
+    Some(i)
 }

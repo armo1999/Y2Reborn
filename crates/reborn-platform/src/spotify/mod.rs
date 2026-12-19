@@ -18,7 +18,7 @@ pub mod signin;
 pub mod speaker;
 pub mod stream;
 
-use reborn_core::spotify::{SpotifyItem, SpotifyKind};
+use reborn_core::spotify::{SpotifyItem, SpotifyKind, SpotifyRepeat};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::{self, OpenOptions};
@@ -39,9 +39,12 @@ pub const CONFIG: &str = "/usr/share/reborn/spotify-api.json";
 pub const STORAGE_CONFIG: &str = "Spotify/spotify.json";
 pub const SCOPES: &str = "user-read-private user-read-playback-state user-modify-playback-state \
                           user-read-currently-playing playlist-read-private \
-                          playlist-read-collaborative user-library-read";
-/// Rows a list keeps at most (Spotify pages hold 50).
-pub const MAX_ROWS: usize = 200;
+                          playlist-read-collaborative user-library-read \
+                          user-library-modify user-read-recently-played";
+/// Rows a list read whole keeps at most (Spotify pages hold 50).
+pub const MAX_ROWS: usize = 500;
+/// Rows a list that arrives page by page keeps at most.
+pub const MAX_PAGED_ROWS: usize = 3000;
 const CURL: &str = "/usr/bin/curl";
 
 fn curl() -> String {
@@ -150,6 +153,10 @@ impl Error {
             Error::SignedOut => "Sign in to Spotify again".into(),
             Error::Spotify(403, m) if m.to_lowercase().contains("premium") => {
                 "Playing needs Spotify Premium".into()
+            }
+            // A sign-in from before Like and Recently Played lacks their permission.
+            Error::Spotify(403, m) if m.to_lowercase().contains("scope") => {
+                "Sign out of Spotify and sign in again to allow this".into()
             }
             Error::Spotify(403, m) if m.is_empty() => {
                 "Spotify refused: is this account on the app's user list?".into()
@@ -406,21 +413,31 @@ impl Client {
         let mut out = vec![];
         let mut next = Some(first.to_owned());
         while let Some(url) = next.take() {
-            let page = self.call("GET", &url, None)?;
-            out.extend(
-                page["items"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(&pick),
-            );
+            let (items, more) = self.page(&url, &pick)?;
+            out.extend(items);
             if out.len() >= MAX_ROWS {
                 out.truncate(MAX_ROWS);
                 break;
             }
-            next = page["next"].as_str().map(str::to_owned);
+            next = more;
         }
         Ok(out)
+    }
+
+    /// One page of a list: its rows, and the address of the next page.
+    pub fn page(
+        &mut self,
+        url: &str,
+        pick: impl Fn(&Value) -> Option<SpotifyItem>,
+    ) -> Result<(Vec<SpotifyItem>, Option<String>), Error> {
+        let page = self.call("GET", url, None)?;
+        let items = page["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(pick)
+            .collect();
+        Ok((items, page["next"].as_str().map(str::to_owned)))
     }
 
     pub fn me(&mut self) -> Result<String, Error> {
@@ -438,6 +455,23 @@ impl Client {
 
     pub fn liked(&mut self) -> Result<Vec<SpotifyItem>, Error> {
         self.pages("/me/tracks?limit=50", |entry| track(&entry["track"], None))
+    }
+
+    /// The songs played lately, newest first, each once.
+    pub fn recent(&mut self) -> Result<Vec<SpotifyItem>, Error> {
+        let v = self.call("GET", "/me/player/recently-played?limit=50", None)?;
+        let mut out: Vec<SpotifyItem> = vec![];
+        for item in v["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| track(&e["track"], None))
+        {
+            if !out.iter().any(|o| o.uri == item.uri) {
+                out.push(item);
+            }
+        }
+        Ok(out)
     }
 
     pub fn albums(&mut self) -> Result<Vec<SpotifyItem>, Error> {
@@ -508,25 +542,45 @@ impl Client {
             return Err(Error::Spotify(0, "unexpected id".into()));
         }
         match item.kind {
-            SpotifyKind::Album => {
-                let path = format!("/albums/{}/tracks?limit=50", item.id);
-                let album = item.name.clone();
-                self.pages(&path, |t| track(t, Some(&album)))
-            }
-            SpotifyKind::Playlist => {
-                // Playlist items moved from `track` to `item` (February 2026); either is read.
-                let path = format!("/playlists/{}/items?limit=50", item.id);
-                self.pages(&path, |entry| {
-                    let t = if entry["item"].is_object() {
-                        &entry["item"]
-                    } else {
-                        &entry["track"]
-                    };
-                    track(t, None)
-                })
+            SpotifyKind::Album | SpotifyKind::Playlist => {
+                let listing = Listing::Opened(Box::new(item.clone()));
+                self.pages(&listing.first(), |v| listing.pick(v))
             }
             SpotifyKind::Track | SpotifyKind::Artist => Ok(vec![]),
         }
+    }
+
+    /// Put a song after the one playing.
+    pub fn queue(&mut self, uri: &str) -> Result<(), Error> {
+        let path = format!("/me/player/queue?uri={}", form_encode(uri));
+        self.call("POST", &path, None).map(|_| ())
+    }
+
+    /// Add to Liked Songs (`true`) or take out.
+    pub fn like(&mut self, uri: &str, liked: bool) -> Result<(), Error> {
+        let path = format!("/me/library?uris={}", form_encode(uri));
+        let method = if liked { "PUT" } else { "DELETE" };
+        self.call(method, &path, None).map(|_| ())
+    }
+
+    /// Whether the song is in Liked Songs.
+    pub fn is_liked(&mut self, uri: &str) -> Result<bool, Error> {
+        let path = format!("/me/library/contains?uris={}", form_encode(uri));
+        let v = self.call("GET", &path, None)?;
+        Ok(v[0].as_bool().unwrap_or(false))
+    }
+
+    pub fn set_shuffle(&mut self, on: bool, device: Option<&str>) -> Result<(), Error> {
+        let mut path = format!("/me/player/shuffle?state={on}");
+        if let Some(device) = device {
+            path.push_str(&format!("&device_id={}", form_encode(device)));
+        }
+        self.call("PUT", &path, None).map(|_| ())
+    }
+
+    pub fn set_repeat(&mut self, repeat: SpotifyRepeat) -> Result<(), Error> {
+        let path = format!("/me/player/repeat?state={}", repeat.api());
+        self.call("PUT", &path, None).map(|_| ())
     }
 
     /// The player's own Spotify Connect device (librespot), by its name.
@@ -576,18 +630,21 @@ impl Client {
         self.call("POST", "/me/player/previous", None).map(|_| ())
     }
 
-    /// The song playing now (title, artists, album, picture), if any.
+    /// The song playing now (title, artists, album, picture), with shuffle and repeat, if any.
     pub fn playing(&mut self) -> Result<Option<Playing>, Error> {
-        let v = self.call("GET", "/me/player/currently-playing", None)?;
+        let v = self.call("GET", "/me/player", None)?;
         Ok(track(&v["item"], None).map(|item| Playing {
-            uri: item.uri,
-            title: item.name,
-            artist: item.detail,
-            album: item.extra,
+            uri: item.uri.clone(),
+            title: item.name.clone(),
+            artist: item.detail.clone(),
+            album: item.extra.clone(),
             image: largest_image(&v["item"]["album"]["images"]),
             progress_ms: v["progress_ms"].as_u64().unwrap_or(0),
             duration_ms: item.duration_ms,
             playing: v["is_playing"].as_bool().unwrap_or(false),
+            shuffle: v["shuffle_state"].as_bool().unwrap_or(false),
+            repeat: SpotifyRepeat::from_api(v["repeat_state"].as_str().unwrap_or("off")),
+            item,
         }))
     }
 }
@@ -603,6 +660,62 @@ pub struct Playing {
     pub progress_ms: u64,
     pub duration_ms: u64,
     pub playing: bool,
+    pub shuffle: bool,
+    pub repeat: SpotifyRepeat,
+    /// The song as a list row (its album and artist, for Go to and Like).
+    pub item: SpotifyItem,
+}
+
+/// A long list that arrives page by page: Songs, Playlists, a playlist's or album's songs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listing {
+    Liked,
+    Playlists,
+    Opened(Box<SpotifyItem>),
+}
+impl Listing {
+    /// The first page's address.
+    pub fn first(&self) -> String {
+        match self {
+            Self::Liked => "/me/tracks?limit=50".into(),
+            Self::Playlists => "/me/playlists?limit=50".into(),
+            Self::Opened(item) if item.kind == SpotifyKind::Album => {
+                format!("/albums/{}/tracks?limit=50", item.id)
+            }
+            // Playlist items moved from `/tracks` to `/items` (February 2026).
+            Self::Opened(item) => format!("/playlists/{}/items?limit=50", item.id),
+        }
+    }
+    /// One entry of a page as a row.
+    pub fn pick(&self, v: &Value) -> Option<SpotifyItem> {
+        match self {
+            Self::Liked => track(&v["track"], None),
+            Self::Playlists => playlist(v),
+            Self::Opened(album) if album.kind == SpotifyKind::Album => {
+                let mut song = track(v, Some(&album.name))?;
+                song.album_id = album.id.clone();
+                Some(song)
+            }
+            // A playlist's entry holds its song under `item` (February 2026) or `track`.
+            Self::Opened(_) => track(
+                if v["item"].is_object() {
+                    &v["item"]
+                } else {
+                    &v["track"]
+                },
+                None,
+            ),
+        }
+    }
+    /// Ids go into addresses: only letters and digits.
+    pub fn valid(&self) -> bool {
+        match self {
+            Self::Opened(item) => {
+                !item.id.is_empty() && item.id.bytes().all(|b| b.is_ascii_alphanumeric())
+            }
+            _ => true,
+        }
+    }
 }
 
 // ---------------------------------------------------------------- parsing
@@ -676,6 +789,8 @@ pub fn track(v: &Value, album_name: Option<&str>) -> Option<SpotifyItem> {
         .unwrap_or_default();
     item.image = small_image(&v["album"]["images"]);
     item.duration_ms = v["duration_ms"].as_u64().unwrap_or(0);
+    item.album_id = v["album"]["id"].as_str().unwrap_or("").to_owned();
+    item.artist_id = v["artists"][0]["id"].as_str().unwrap_or("").to_owned();
     Some(item)
 }
 

@@ -51,6 +51,7 @@ mod selects;
 mod settings_help;
 pub mod skin;
 pub mod snake;
+mod spotify_menu;
 mod storage_use;
 mod text;
 pub mod theme;
@@ -436,6 +437,15 @@ pub struct SpotifyView {
     /// Where Spotify's song is, as last asked: Now Playing counts on from it.
     pub clock: Option<SpotifyClock>,
     pub last_request: Option<reborn_core::spotify::SpotifyRequest>,
+    /// More of the list (Songs, Playlists, a playlist's songs) is on its way.
+    pub paging: bool,
+    /// Spotify's shuffle and repeat, as last asked.
+    pub shuffle: bool,
+    pub repeat: reborn_core::spotify::SpotifyRepeat,
+    /// The song Spotify plays here now, as a row (Like, Go to Album, Go to Artist).
+    pub playing: Option<reborn_core::spotify::SpotifyItem>,
+    /// Songs known to be in Liked Songs (from Songs, Like, and the song playing).
+    pub liked: std::collections::BTreeSet<String>,
 }
 
 /// The filter of `Screen::Radio` that shows the internet stations' menu below Radio's two kinds.

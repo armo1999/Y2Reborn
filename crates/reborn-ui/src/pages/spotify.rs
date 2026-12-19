@@ -37,7 +37,12 @@ pub(super) fn spotify_menu(ui: &Ui) -> Page {
     }
     if let Some(now) = &s.now {
         rows.push(row("Now Playing", "spotify_now", now.clone()));
+        rows.push(
+            row("Shuffle", "spotify_shuffle_toggle", "").with_kind(RowKind::Toggle(s.shuffle)),
+        );
+        rows.push(row("Repeat", "spotify_repeat", s.repeat.label()));
     }
+    rows.push(row("Recently Played", "spotify_recent", "").with_kind(RowKind::Chevron));
     // The click-wheel players' Music menu: Playlists, Artists, Albums, Songs, then Search.
     rows.extend([
         row("Playlists", "spotify_playlists", "").with_kind(RowKind::Chevron),
@@ -48,6 +53,11 @@ pub(super) fn spotify_menu(ui: &Ui) -> Page {
         row("Sign Out", "spotify_signout", user.clone()),
     ]);
     Page::rows(rows)
+}
+
+/// The last row while the rest of a long list arrives.
+fn loading_more() -> Item {
+    row("Loading More…", "spotify_paging", "")
 }
 
 fn back() -> Vec<Item> {
@@ -80,6 +90,7 @@ pub(super) fn spotify_list(ui: &Ui) -> Page {
             Some(SpotifyRequest::Artists) => {
                 "Artists of the songs you like and the albums you save show up here."
             }
+            Some(SpotifyRequest::Recent) => "Songs you play on Spotify show up here.",
             _ => "Try other words.",
         };
         return Page::hero("Nothing Here", body).with_rows(back());
@@ -121,6 +132,12 @@ pub(super) fn spotify_list(ui: &Ui) -> Page {
             "More Songs"
         };
         rows.insert(at, row(label, "spotify_more", ""));
+    }
+    if matches!(s.last_request, Some(SpotifyRequest::Liked)) {
+        rows.insert(0, row("Shuffle Songs", "spotify_shuffle_songs", ""));
+    }
+    if s.paging {
+        rows.push(loading_more());
     }
     Page::rows(rows)
 }
@@ -170,15 +187,22 @@ pub(super) fn spotify_tracks(ui: &Ui) -> Page {
         )
         .with_rows(vec![
             row("Play", "spotify_play_all", ""),
+            row("Shuffle", "spotify_shuffle_all", ""),
             row("Back", "spotify_back", ""),
         ]);
     }
-    let mut rows = vec![row("Play", "spotify_play_all", "From the first song")];
+    let mut rows = vec![
+        row("Play", "spotify_play_all", "From the first song"),
+        row("Shuffle", "spotify_shuffle_all", ""),
+    ];
     rows.extend(
         s.tracks
             .iter()
             .enumerate()
             .map(|(i, t)| row(&t.name, &format!("spotify_track:{i}"), t.detail.clone())),
     );
+    if s.paging {
+        rows.push(loading_more());
+    }
     Page::rows(rows)
 }

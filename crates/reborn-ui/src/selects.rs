@@ -263,6 +263,24 @@ impl Ui {
             "spotify_liked" => list(m, self, "Songs", SpotifyRequest::Liked),
             "spotify_albums" => list(m, self, "Albums", SpotifyRequest::Albums),
             "spotify_artists" => list(m, self, "Artists", SpotifyRequest::Artists),
+            "spotify_recent" => list(m, self, "Recently Played", SpotifyRequest::Recent),
+            "spotify_paging" => Effect::None,
+            "spotify_shuffle_toggle" => {
+                self.spotify.shuffle = !self.spotify.shuffle;
+                Effect::Spotify(SpotifyRequest::SetShuffle(self.spotify.shuffle))
+            }
+            "spotify_repeat" => {
+                self.spotify.repeat = self.spotify.repeat.next();
+                Effect::Spotify(SpotifyRequest::SetRepeat(self.spotify.repeat))
+            }
+            "spotify_shuffle_songs" => {
+                Self::go(m, Screen::NowPlaying, "");
+                Effect::Spotify(SpotifyRequest::ShuffleList)
+            }
+            "spotify_shuffle_all" => {
+                Self::go(m, Screen::NowPlaying, "");
+                Effect::Spotify(SpotifyRequest::ShuffleOpened)
+            }
             "spotify_more" => {
                 if self.spotify.more_loading {
                     return Effect::None;

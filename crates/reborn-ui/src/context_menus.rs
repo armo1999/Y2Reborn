@@ -231,6 +231,9 @@ impl Ui {
             .clone()
             .or_else(|| self.row_at(m, tracks, target).map(|r| r.key))
             .unwrap_or_default();
+        if let Some(effect) = self.spotify_menu_action(m, &source_key, menu_key) {
+            return effect;
+        }
         if menu_key == "book_speed" {
             if let Some((book, _)) = m.book_part() {
                 self.speed_draft = Some(reborn_core::books::speed_percent(book.speed));

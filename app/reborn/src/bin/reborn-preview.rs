@@ -1814,6 +1814,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
     case!(
+        "91e-spotify-albums-letter",
+        at(Screen::SpotifyList, "Albums"),
+        move |ui, m| {
+            ui.spotify.last_request = Some(reborn_core::spotify::SpotifyRequest::Albums);
+            ui.spotify.items = [
+                "Abbey Road",
+                "Blonde",
+                "Currents",
+                "Damn",
+                "Graduation",
+                "Igor",
+            ]
+            .iter()
+            .map(|n| reborn_core::spotify::SpotifyItem {
+                kind: reborn_core::spotify::SpotifyKind::Album,
+                name: (*n).into(),
+                ..Default::default()
+            })
+            .collect();
+            m.navigation.focus = 3;
+            ui.fast_scroll_until =
+                Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+        }
+    );
+    case!(
         "91d-spotify-loading",
         at(Screen::SpotifyList, "Liked Songs"),
         |ui, _| {
