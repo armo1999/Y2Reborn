@@ -142,9 +142,10 @@ fn native_screen(
     }
 }
 
-/// Spotify's long lists show the fast-scroll letter as the library does.
+/// Spotify's A to Z lists (Artists, Albums) show the fast-scroll letter as the library does;
+/// a playlist in its own order shows none, since a song's letter there says nothing.
 fn spotify_letter(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
-    if matches!(m.screen, Screen::SpotifyList | Screen::SpotifyTracks) {
+    if ui.spotify_letters(m).is_some() {
         views_library::letter_bubble(c, ui, m, tracks, m.navigation.focus);
     }
 }
