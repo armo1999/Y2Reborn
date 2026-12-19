@@ -90,6 +90,7 @@ def solve(rows: list[list[float]], rhs: list[float]) -> list[float] | None:
 
 class Rasterizer:
     def __init__(self, root: Path):
+        self.video: Image.Image | None = None
         self.regular = mask_page(root / "assets/fonts/reborn-regular.a8", 1024)
         self.semibold = mask_page(root / "assets/fonts/reborn-semibold.a8", 1024)
         self.fallback = mask_page(root / "assets/fonts/reborn-fallback.a8", 1024)
@@ -194,6 +195,10 @@ class Rasterizer:
         tex = quad.get("tex", "Solid")
         if tex == "Solid":
             layer = Image.new("RGBA", (w, h), tint)
+        elif tex == "Video":
+            if self.video is None:
+                return
+            layer = self.video.resize((w, h), Image.Resampling.NEAREST)
         elif tex in ("Art", "CollectionArt"):
             layer = cropped(self.art_for(tex, w), quad).resize((w, h))
             layer.putalpha(ImageChops.multiply(layer.getchannel("A"), Image.new("L", (w, h), tint[3])))
@@ -253,6 +258,9 @@ def main() -> int:
         document = json.loads(spec.read_text())
         if "quads" not in document:
             continue  # data for other tools, e.g. boot-layout.json
+        # A screen's own picture (a game's field) is kept beside its quads, 480 x 320 RGBA.
+        picture = spec.with_name(f"{spec.stem}.video.rgba")
+        raster.video = Image.frombytes("RGBA", (480, 320), picture.read_bytes()) if picture.exists() else None
         image = raster.render(document["quads"])
         if args.scale > 1:
             image = image.resize((WIDTH * args.scale, HEIGHT * args.scale), Image.Resampling.NEAREST)

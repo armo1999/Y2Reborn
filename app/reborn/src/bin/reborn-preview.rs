@@ -1986,6 +1986,82 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.snake.score = 12;
         ui.snake.best = 31;
     });
+    case!("98-games", at(Screen::Games, ""));
+    case!("98b-mithras-battles", at(Screen::Mithras, ""), |ui, _| {
+        ui.mithras.progress = reborn_ui::mithras::Progress::parse(
+            r#"{"opened":2,"best":[10230,7410,0,0,0],"stars":[3,2,0,0,0]}"#,
+        );
+        ui.mithras.focus = 2;
+    });
+    // A battle: units placed along the road, the third wave on it.
+    let battle = |ui: &mut Ui, steps: u32| {
+        use reborn_ui::mithras::game::UnitKind;
+        ui.mithras.start(0);
+        let Some(b) = ui.mithras.battle.as_mut() else {
+            return;
+        };
+        b.darics = 900;
+        for (spot, kind, rank) in [
+            ((4, 2), UnitKind::Archer, 1),
+            ((6, 4), UnitKind::Immortal, 0),
+            ((7, 4), UnitKind::Magus, 0),
+            ((9, 2), UnitKind::Archer, 0),
+            ((12, 4), UnitKind::Chariot, 1),
+            ((12, 7), UnitKind::Immortal, 2),
+            ((6, 9), UnitKind::Archer, 0),
+        ] {
+            b.cursor = spot;
+            b.build(kind);
+            for _ in 0..rank {
+                b.upgrade(b.units.len() - 1);
+            }
+        }
+        for _ in 0..2 {
+            b.send_wave();
+            while b.fighting() {
+                b.step();
+            }
+        }
+        b.send_wave();
+        for _ in 0..steps {
+            b.step();
+        }
+        b.cursor = (7, 4);
+        b.darics = 135;
+        b.sun = 64;
+    };
+    case!(
+        "98c-mithras-battle",
+        at(Screen::Mithras, ""),
+        move |ui, _| { battle(ui, 330) }
+    );
+    case!(
+        "98d-mithras-place",
+        at(Screen::Mithras, ""),
+        move |ui, _| {
+            battle(ui, 200);
+            if let Some(b) = ui.mithras.battle.as_mut() {
+                b.cursor = (9, 6);
+            }
+            ui.mithras.act(reborn_core::Action::Select);
+            ui.mithras.act(reborn_core::Action::WheelClockwise(1));
+        }
+    );
+    case!("98e-mithras-menu", at(Screen::Mithras, ""), move |ui, _| {
+        battle(ui, 260);
+        ui.mithras.act(reborn_core::Action::Back);
+    });
+    case!("98f-mithras-won", at(Screen::Mithras, ""), move |ui, _| {
+        battle(ui, 0);
+        if let Some(b) = ui.mithras.battle.as_mut() {
+            b.foes.clear();
+            b.wave = b.waves;
+            b.embers = 19;
+            b.score = 10_230;
+            b.outcome = Some(reborn_ui::mithras::game::Outcome::Won);
+        }
+        ui.mithras.tick(std::time::Instant::now());
+    });
     let gym_files = |ui: &mut Ui| {
         let templates = reborn_ui::gym_data::parse_templates(
             "[Push]\nIncline Bench Press (Barbell) x3\nChest Dip (Assisted) x3 lbs\nCable Fly x3\n\
@@ -2877,6 +2953,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let focus = reborn_ui::focus_target_count(&draw);
         assert!(focus <= 1, "{name}: {focus} focus targets");
         write(name, &draw, focus)?;
+        if m.screen == Screen::Mithras {
+            // The game's field is a picture of its own (`render_previews.py` lays it under).
+            ui.mithras.paint();
+            fs::write(
+                output.join(format!("{name}.video.rgba")),
+                &ui.mithras.picture,
+            )?;
+        }
         if name == "04-home-playing" {
             home = draw;
         }

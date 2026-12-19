@@ -76,6 +76,7 @@ fn native_screen(
     match m.screen {
         Screen::Lyrics => crate::lyrics::draw(c, ui, m),
         Screen::Snake => crate::snake::draw(c, ui),
+        Screen::Mithras => crate::mithras::draw(c, ui),
         Screen::Gym => crate::gym_draw::draw(c, ui),
         Screen::WhatsNew => crate::whats_new::draw(c, ui),
         Screen::WikiArticle => crate::wikipedia::draw(c, ui),
@@ -167,9 +168,12 @@ fn layout_keys(ui: &Ui, m: &AppModel, page: Option<&Page>, empty: bool) -> &'sta
         };
     }
     match m.screen {
-        Screen::Lyrics | Screen::WhatsNew | Screen::Snake | Screen::Gym | Screen::WikiArticle => {
-            &[]
-        }
+        Screen::Lyrics
+        | Screen::WhatsNew
+        | Screen::Snake
+        | Screen::Mithras
+        | Screen::Gym
+        | Screen::WikiArticle => &[],
         Screen::NowPlaying if m.current().is_some() => &["now_playing"],
         Screen::Home => &["home", "list"],
         // Customize > Cover Flow: albums and audiobooks alike (8.36).
@@ -199,6 +203,7 @@ fn layout_keys(ui: &Ui, m: &AppModel, page: Option<&Page>, empty: bool) -> &'sta
         Screen::RadioCategories => keys!("radio_categories"),
         Screen::RadioInfo => keys!("radio_info"),
         Screen::Spotify => keys!("spotify"),
+        Screen::Games => keys!("games"),
         Screen::SpotifyList => keys!("spotify_list"),
         Screen::SpotifyTracks => keys!("spotify_tracks"),
         Screen::SpotifyArtist => keys!("spotify_artist"),
@@ -866,7 +871,9 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::RadioCategories => "Radio".into(),
         Screen::RadioInfo => "Station Info".into(),
         Screen::Spotify => "Spotify".into(),
+        Screen::Games => "Games".into(),
         Screen::Snake => "Snake".into(),
+        Screen::Mithras => "Tears of Mithras".into(),
         Screen::RemoteLibrary => "Remote Library".into(),
         Screen::RemoteResults | Screen::RemoteAlbum if !filter.is_empty() => filter.to_owned(),
         Screen::RemoteResults | Screen::RemoteAlbum => "Remote Library".into(),

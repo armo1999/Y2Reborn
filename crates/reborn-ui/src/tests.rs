@@ -354,7 +354,7 @@ fn pinned_music_lists_stand_after_music_on_home() {
             "Spotify",
             "Remote Library",
             "LibriVox",
-            "Snake",
+            "Games",
             "Gym",
             "Wikipedia",
             "Search",
@@ -400,7 +400,7 @@ fn home_menu_switches_pin_and_unpin_from_library() {
             "home_show:spotify",
             "home_show:remote",
             "home_show:librivox",
-            "home_show:snake",
+            "home_show:games",
             "home_show:gym",
             "home_show:wikipedia",
             "home_show:search"
@@ -468,7 +468,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "spotify",
             "remote",
             "librivox",
-            "snake",
+            "games",
             "gym",
             "wikipedia",
             "settings"
@@ -485,7 +485,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "spotify",
             "remote",
             "librivox",
-            "snake",
+            "games",
             "gym",
             "wikipedia",
             "settings"
@@ -507,7 +507,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "spotify",
             "remote",
             "librivox",
-            "snake",
+            "games",
             "gym",
             "wikipedia",
             "settings"
@@ -543,7 +543,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "spotify",
             "remote",
             "librivox",
-            "snake",
+            "games",
             "gym",
             "wikipedia",
             "search",
@@ -1194,7 +1194,7 @@ fn root_is_a_small_music_player_menu() {
             "Spotify",
             "Remote Library",
             "LibriVox",
-            "Snake",
+            "Games",
             "Gym",
             "Wikipedia",
             "Search",
@@ -4638,7 +4638,7 @@ fn home_with_many_places_scrolls_and_its_marker_fits_its_row() {
     assert_eq!(below(&end), (0, 0), "the last window has nothing below");
     let mut few = app(Screen::Home);
     few.settings.show_on_home("spotify", false);
-    few.settings.show_on_home("snake", false);
+    few.settings.show_on_home("games", false);
     few.settings.show_on_home("remote", false);
     few.settings.show_on_home("librivox", false);
     few.settings.show_on_home("gym", false);
@@ -9763,7 +9763,7 @@ fn home_menu_moves_a_place_and_home_follows_its_order() {
             "spotify",
             "remote",
             "librivox",
-            "snake",
+            "games",
             "gym",
             "wikipedia",
             "search",

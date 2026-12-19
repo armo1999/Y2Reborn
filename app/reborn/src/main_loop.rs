@@ -864,6 +864,7 @@ impl MainLoop {
         self.periodic(rt);
         rt.lyrics_tick();
         rt.snake_tick();
+        rt.mithras_tick();
         rt.gym_tick();
         rt.portal_tick();
         self.render(rt);
@@ -2286,6 +2287,10 @@ impl MainLoop {
             interval.min(Duration::from_millis(20))
         } else {
             interval
+        };
+        let interval = match rt.mithras_wait() {
+            Some(wait) => interval.min(wait),
+            None => interval,
         };
         let quiet = !prewarming
             && self.monitor.is_none()

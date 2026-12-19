@@ -13,6 +13,7 @@ mod librivox;
 mod lyrics;
 mod main_loop;
 mod meter;
+mod mithras;
 mod outputs;
 mod performance;
 mod playback;

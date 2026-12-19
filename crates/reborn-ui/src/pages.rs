@@ -218,6 +218,10 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::Radio => radio::radio_menu(ui, m.navigation.filter == crate::RADIO_INTERNET),
         Screen::RadioStations => radio::radio_stations(ui),
         Screen::RadioCategories => radio::radio_categories(ui),
+        Screen::Games => Page::rows(vec![
+            row("Snake", "snake", "").with_kind(RowKind::Chevron),
+            row("Tears of Mithras", "mithras", "").with_kind(RowKind::Chevron),
+        ]),
         Screen::Spotify => spotify::spotify_menu(ui),
         Screen::SpotifyList => spotify::spotify_list(ui),
         Screen::SpotifyArtist => spotify::spotify_artist(ui),
