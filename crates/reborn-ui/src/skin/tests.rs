@@ -87,7 +87,8 @@ fn classic_files() -> Mem {
     let m = file!(m, "images/fill.png");
     let m = file!(m, "images/battery.png");
     let m = file!(m, "images/battery_fill.png");
-    file!(m, "images/battery_low.png")
+    let m = file!(m, "images/battery_low.png");
+    file!(m, "images/spotify.png")
 }
 
 fn classic() -> Skin {
