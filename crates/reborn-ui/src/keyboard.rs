@@ -57,6 +57,8 @@ pub enum Purpose {
     GymWeight,
     /// Gym: the reps of the set being edited, typed.
     GymReps,
+    /// Wi-Fi sign-in page: box `.1` of form `.0`.
+    PortalField(usize, usize),
 }
 
 impl Purpose {
@@ -75,6 +77,7 @@ impl Purpose {
             Self::DeviceName => DEVICE_NAME_MAX_BYTES,
             Self::GymWorkout(_) | Self::GymExercise(..) => 48,
             Self::GymWeight | Self::GymReps => 7,
+            Self::PortalField(..) => 64,
         }
     }
     /// Wi-Fi limits are in bytes (a 32 byte SSID, a 63 byte passphrase), and so is the
@@ -107,6 +110,7 @@ impl Purpose {
             Self::GymExercise(_, None) => "Add",
             Self::GymWorkout(Some(_)) | Self::GymExercise(_, Some(_)) => "Rename",
             Self::GymWeight | Self::GymReps => "Set",
+            Self::PortalField(..) => "Done",
         }
     }
     pub(crate) fn title(&self) -> String {
@@ -129,6 +133,7 @@ impl Purpose {
             Self::GymExercise(_, Some(_)) => "Rename Exercise".into(),
             Self::GymWeight => "Weight".into(),
             Self::GymReps => "Reps".into(),
+            Self::PortalField(..) => "Sign-In Page".into(),
         }
     }
     fn prompt(&self) -> String {
@@ -153,6 +158,7 @@ impl Purpose {
             Self::GymExercise(..) => "Exercise name".into(),
             Self::GymWeight => "Weight, e.g. 42.5".into(),
             Self::GymReps => "Reps".into(),
+            Self::PortalField(..) => "What the page asks for".into(),
         }
     }
 }

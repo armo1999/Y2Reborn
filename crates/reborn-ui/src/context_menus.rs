@@ -530,6 +530,11 @@ impl Ui {
                         }
                         Effect::None
                     }
+                    Purpose::PortalField(form, field) => {
+                        self.keyboard = None;
+                        self.portal.typed(form, field, text);
+                        Effect::None
+                    }
                     Purpose::DeviceName => {
                         // Empty puts back the standard name; the keyboard keeps to the limit.
                         if text.len() > keyboard::DEVICE_NAME_MAX_BYTES {

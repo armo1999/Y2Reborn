@@ -703,6 +703,9 @@ impl Ui {
     }
 
     pub(crate) fn wifi_select(&mut self, m: &mut AppModel, key: &str) -> Effect {
+        if key == "wifi_portal" {
+            return self.portal_open(m);
+        }
         if let Some(id) = key.strip_prefix("saved:") {
             let joined = self.wifi.networks.iter().any(|n| {
                 n.saved_id.map(|v| v.to_string()).as_deref() == Some(id)

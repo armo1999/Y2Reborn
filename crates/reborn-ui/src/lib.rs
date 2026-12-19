@@ -40,6 +40,7 @@ pub mod gym;
 pub mod gym_data;
 mod gym_draw;
 mod navigation;
+pub mod portal;
 pub mod remote;
 mod rows;
 mod screens;
@@ -553,6 +554,7 @@ pub struct Ui {
     pub spotify: SpotifyView,
     pub remote: remote::RemoteView,
     pub snake: snake::Game,
+    pub portal: portal::PortalView,
     pub gym: gym::Gym,
     pub share: ShareView,
     pub pairing: Option<String>,

@@ -91,6 +91,8 @@ pub enum Screen {
     SpotifyList,
     /// The songs of a Spotify playlist or album (its name is in the navigation filter).
     SpotifyTracks,
+    /// Settings > Wi-Fi > Sign In: the connected network's sign-in page.
+    WifiPortal,
     /// A Spotify artist's albums and singles (the artist's name is in the navigation filter).
     SpotifyArtist,
     /// Remote Library: Search and All Albums of a home server's catalog.

@@ -457,7 +457,7 @@ pub(crate) fn group_page(
 pub(crate) fn hero_mark(m: &AppModel) -> components::Mark {
     use components::Mark;
     match m.screen {
-        Screen::Wifi => Mark::Icon(Icon::Wifi),
+        Screen::Wifi | Screen::WifiPortal => Mark::Icon(Icon::Wifi),
         Screen::Bluetooth => Mark::Icon(Icon::Bluetooth),
         Screen::PcTransfer => Mark::Icon(Icon::Usb),
         Screen::NowPlaying => Mark::Icon(Icon::Note),

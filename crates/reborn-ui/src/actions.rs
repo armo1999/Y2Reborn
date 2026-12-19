@@ -857,6 +857,7 @@ impl Ui {
             }
             Screen::Bluetooth => return self.bluetooth_select(m, key),
             Screen::Wifi => return self.wifi_select(m, key),
+            Screen::WifiPortal => return self.portal_select(key),
             Screen::Spotify
             | Screen::SpotifyList
             | Screen::SpotifyTracks

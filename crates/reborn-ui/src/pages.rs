@@ -214,6 +214,7 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::TrackInfo => track_info(m, tracks),
         Screen::Settings => settings(ui, m, tracks),
         Screen::Wifi => radio_firmware(m, "Wi-Fi").unwrap_or_else(|| wifi(ui)),
+        Screen::WifiPortal => crate::portal::page(ui),
         Screen::Radio => radio::radio_menu(ui, m.navigation.filter == crate::RADIO_INTERNET),
         Screen::RadioStations => radio::radio_stations(ui),
         Screen::RadioCategories => radio::radio_categories(ui),
@@ -825,6 +826,15 @@ fn wifi(ui: &Ui) -> Page {
             None => format!("ssid:{}", n.ssid),
         };
         rows.push(disabled(row(&n.ssid, &key, state), n.security.joinable()));
+    }
+    // A sign-in page (hotels, gyms) is pressed through from here; the player only looks.
+    if connected.is_some() {
+        let note = if ui.portal.detected {
+            "This Wi-Fi asks you to sign in"
+        } else {
+            ""
+        };
+        rows.push(row("Sign In to This Wi-Fi", "wifi_portal", note).with_kind(RowKind::Chevron));
     }
     // A network that is not broadcast never shows above (Y2Reborn #61).
     rows.push(row("Other Network…", "wifi_other", ""));
