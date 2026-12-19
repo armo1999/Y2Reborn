@@ -51,6 +51,10 @@ pub enum Purpose {
     GymWorkout(Option<usize>),
     /// Gym: an exercise added to workout n, or the name of its exercise m.
     GymExercise(usize, Option<usize>),
+    /// Gym: the weight of the set being edited, typed (digits and a decimal point).
+    GymWeight,
+    /// Gym: the reps of the set being edited, typed.
+    GymReps,
 }
 
 impl Purpose {
@@ -66,6 +70,7 @@ impl Purpose {
             Self::LastFmPassword { .. } => 64,
             Self::DeviceName => DEVICE_NAME_MAX_BYTES,
             Self::GymWorkout(_) | Self::GymExercise(..) => 48,
+            Self::GymWeight | Self::GymReps => 7,
         }
     }
     /// Wi-Fi limits are in bytes (a 32 byte SSID, a 63 byte passphrase), and so is the
@@ -95,6 +100,7 @@ impl Purpose {
             Self::GymWorkout(None) => "Create",
             Self::GymExercise(_, None) => "Add",
             Self::GymWorkout(Some(_)) | Self::GymExercise(_, Some(_)) => "Rename",
+            Self::GymWeight | Self::GymReps => "Set",
         }
     }
     pub(crate) fn title(&self) -> String {
@@ -114,6 +120,8 @@ impl Purpose {
             Self::GymWorkout(Some(_)) => "Rename Workout".into(),
             Self::GymExercise(_, None) => "Add Exercise".into(),
             Self::GymExercise(_, Some(_)) => "Rename Exercise".into(),
+            Self::GymWeight => "Weight".into(),
+            Self::GymReps => "Reps".into(),
         }
     }
     fn prompt(&self) -> String {
@@ -135,6 +143,8 @@ impl Purpose {
             Self::DeviceName => "What cars and headphones show (empty: Y2Linux)".into(),
             Self::GymWorkout(_) => "Workout name, e.g. Push".into(),
             Self::GymExercise(..) => "Exercise name".into(),
+            Self::GymWeight => "Weight, e.g. 42.5".into(),
+            Self::GymReps => "Reps".into(),
         }
     }
 }

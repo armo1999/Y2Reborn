@@ -329,3 +329,45 @@ fn an_exercise_in_lbs_steps_in_pounds_and_logs_both_units() {
     };
     assert_eq!(rows, "2026-12-18,17:38,Push,Bench,1,42.64,94,10,lbs\n");
 }
+
+#[test]
+fn a_held_select_types_the_weight_or_reps() {
+    let mut ui = gym_ui();
+    let mut m = model();
+    press(&mut ui, &mut m, Action::Select); // start
+    press(&mut ui, &mut m, Action::Select); // edit kg of set 1
+    press(&mut ui, &mut m, Action::ContextMenu);
+    let k = ui.keyboard.as_ref().unwrap();
+    assert_eq!(k.purpose, keyboard::Purpose::GymWeight);
+    assert_eq!((k.text.as_str(), k.layer), ("40", keyboard::Layer::Digits));
+    let purpose = k.purpose.clone();
+    assert_eq!(
+        ui.gym.typed(&purpose, "abc".into()),
+        Err("Type a number, like 42.5")
+    );
+    assert_eq!(ui.gym.typed(&purpose, String::new()), Err("Type a number"));
+    assert_eq!(ui.gym.typed(&purpose, "102,5".into()), Ok(()));
+    ui.keyboard = None;
+    let set = ui.gym.workout.as_ref().unwrap().exercises[0].sets[0];
+    assert_eq!(
+        (set.set.weight, set.touched, set.done),
+        (10250, true, false)
+    );
+    // Reps next: Select moves to reps, hold types.
+    press(&mut ui, &mut m, Action::Select);
+    press(&mut ui, &mut m, Action::ContextMenu);
+    let purpose = ui.keyboard.take().unwrap().purpose;
+    assert_eq!(purpose, keyboard::Purpose::GymReps);
+    assert_eq!(
+        ui.gym.typed(&purpose, "12.5".into()),
+        Err("Type a whole number")
+    );
+    assert_eq!(ui.gym.typed(&purpose, "12".into()), Ok(()));
+    assert_eq!(
+        ui.gym.workout.as_ref().unwrap().exercises[0].sets[0]
+            .set
+            .reps,
+        12
+    );
+    assert!(matches!(ui.gym.outbox.last(), Some(Save::Draft(Some(_)))));
+}

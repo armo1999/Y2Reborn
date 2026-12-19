@@ -70,7 +70,18 @@ pub(crate) fn draw(c: &mut Canvas, ui: &Ui) {
     c.rect(0., 0., WIDTH, TOP, color::BG);
     // A plain title in place of the status bar: no coloured icons, no clock ticking over.
     c.icon(Icon::Back, 22., 18., 22., color::TEXT);
-    c.text_mid(44., 18., WIDTH - 60., &title, Face::S15, color::TEXT);
+    let typing = view == View::Workout && gym.editing.is_some();
+    let room = if typing { WIDTH - 230. } else { WIDTH - 60. };
+    c.text_mid(44., 18., room, &title, Face::S15, color::TEXT);
+    if typing {
+        c.text_mid_right(
+            WIDTH - 16.,
+            18.,
+            "Hold Select: type",
+            Face::R13,
+            color::MUTED,
+        );
+    }
     // Nothing on these pages moves.
     c.moving.clear();
 }

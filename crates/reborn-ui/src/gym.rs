@@ -4,9 +4,12 @@
 //! Workouts: Select starts one, a held Select edits it. Each exercise is in kg or lbs, as its
 //! machine is marked. In a workout, Select on a set edits its weight, then its reps (the wheel
 //! changes them by 2.5 kg or 5 lb, Previous / Next by 0.5 kg or 1 lb), then ticks it. Finish
-//! adds the ticked sets to `Gym/workouts.csv`, with the weight in both units. Back leaves the workout open for later; music keeps
+//! adds the ticked sets to `Gym/workouts.csv`, with the weight in both units. While a weight or
+//! reps is being changed, a held Select types it on the keyboard instead (any number). Back leaves the workout open for later; music keeps
 //! its buttons. The runtime reads and writes the files (`outbox`, `set_files`).
-use crate::gym_data::{self, Exercise, History, SetLog, Template, Unit, DEFAULT_SETS, MAX_SETS};
+use crate::gym_data::{
+    self, weight_text, Exercise, History, SetLog, Template, Unit, DEFAULT_SETS, MAX_SETS,
+};
 use crate::{keyboard, Ui};
 use reborn_core::{Action, AppModel, Effect, Screen};
 
@@ -299,7 +302,10 @@ impl Gym {
     ) -> Result<(), &'static str> {
         use keyboard::Purpose;
         if text.is_empty() {
-            return Err("Type a name");
+            return Err(match purpose {
+                Purpose::GymWeight | Purpose::GymReps => "Type a number",
+                _ => "Type a name",
+            });
         }
         match *purpose {
             Purpose::GymWorkout(None) => {
@@ -315,6 +321,39 @@ impl Gym {
                 if let Some(template) = self.templates.get_mut(t) {
                     template.name = text;
                 }
+            }
+            Purpose::GymWeight | Purpose::GymReps => {
+                let Some(Row::Set(e, n)) = self
+                    .workout
+                    .as_ref()
+                    .and_then(|w| w.rows().get(self.focus).copied())
+                else {
+                    return Ok(());
+                };
+                let Some(set) = self
+                    .workout
+                    .as_mut()
+                    .and_then(|w| w.exercises.get_mut(e)?.sets.get_mut(n))
+                else {
+                    return Ok(());
+                };
+                if *purpose == Purpose::GymWeight {
+                    let weight = gym_data::parse_weight(&text)
+                        .filter(|w| (WEIGHT_MIN..=WEIGHT_MAX).contains(w))
+                        .ok_or("Type a number, like 42.5")?;
+                    set.set.weight = weight;
+                } else {
+                    let reps: u16 = text
+                        .parse()
+                        .ok()
+                        .filter(|r| *r <= REPS_MAX)
+                        .ok_or("Type a whole number")?;
+                    set.set.reps = reps;
+                }
+                set.touched = true;
+                self.armed = false;
+                self.save_draft();
+                return Ok(());
             }
             Purpose::GymExercise(t, e) => {
                 let Some(template) = self.templates.get_mut(t) else {
@@ -417,6 +456,18 @@ impl Ui {
                     }
                 }
                 Action::Home => return None,
+                // Hold Select: type the number on the keyboard (digits first).
+                Action::ContextMenu => {
+                    let (purpose, text) = match field {
+                        Field::Weight => {
+                            (keyboard::Purpose::GymWeight, weight_text(set.set.weight))
+                        }
+                        Field::Reps => (keyboard::Purpose::GymReps, set.set.reps.to_string()),
+                    };
+                    let mut k = keyboard::Keyboard::new(purpose, text);
+                    k.layer = keyboard::Layer::Digits;
+                    self.keyboard = Some(k);
+                }
                 _ => {}
             }
             return Some(Effect::None);

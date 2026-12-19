@@ -520,7 +520,10 @@ impl Ui {
                         self.keyboard = None;
                         self.playlist_named(tracks, &purpose, text)
                     }
-                    purpose @ (Purpose::GymWorkout(_) | Purpose::GymExercise(..)) => {
+                    purpose @ (Purpose::GymWorkout(_)
+                    | Purpose::GymExercise(..)
+                    | Purpose::GymWeight
+                    | Purpose::GymReps) => {
                         match self.gym.typed(&purpose, text) {
                             Ok(()) => self.keyboard = None,
                             Err(note) => self.flash(note),
