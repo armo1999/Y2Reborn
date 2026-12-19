@@ -1,17 +1,15 @@
 //! Gym: workout templates on Home, a workout's sets logged with the wheel, and last session's
 //! weights and reps beside each set. No timers and no pictures, so it stays light.
 //!
-//! Workouts: Select starts one, a held Select edits it. In a workout, Select on a set edits its
-//! kg, then its reps (the wheel changes them, Previous / Next by 0.5 kg), then ticks it. Finish
-//! adds the ticked sets to `Gym/workouts.csv`. Back leaves the workout open for later; music keeps
+//! Workouts: Select starts one, a held Select edits it. Each exercise is in kg or lbs, as its
+//! machine is marked. In a workout, Select on a set edits its weight, then its reps (the wheel
+//! changes them by 2.5 kg or 5 lb, Previous / Next by 0.5 kg or 1 lb), then ticks it. Finish
+//! adds the ticked sets to `Gym/workouts.csv`, with the weight in both units. Back leaves the workout open for later; music keeps
 //! its buttons. The runtime reads and writes the files (`outbox`, `set_files`).
-use crate::gym_data::{self, Exercise, History, SetLog, Template, DEFAULT_SETS, MAX_SETS};
+use crate::gym_data::{self, Exercise, History, SetLog, Template, Unit, DEFAULT_SETS, MAX_SETS};
 use crate::{keyboard, Ui};
 use reborn_core::{Action, AppModel, Effect, Screen};
 
-/// The wheel's weight step and the buttons' finer one, in hundredths of a kilogram.
-pub const WEIGHT_STEP: i32 = 250;
-pub const FINE_STEP: i32 = 50;
 const WEIGHT_MIN: i32 = -50_000;
 const WEIGHT_MAX: i32 = 100_000;
 const REPS_MAX: u16 = 999;
@@ -30,6 +28,8 @@ pub struct WorkExercise {
     pub sets: Vec<WorkSet>,
     /// Last session's sets, shown in the Previous column.
     pub previous: Vec<SetLog>,
+    /// What its weights are entered in (the template's choice for this exercise).
+    pub unit: Unit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,18 +125,23 @@ impl Workout {
         gym_data::log_rows(&self.date, &self.time, &self.name, &sets)
     }
     /// The workout as a small CSV in the player's state: a first line with its name, date and
-    /// time, then one line per set (exercise number, name, kg, reps, ticked).
+    /// time, then one line per set (exercise number, name, unit, weight, reps, ticked).
     pub fn draft(&self) -> String {
         use gym_data::{csv_field, weight_text};
         let mut out = format!("{},{},{}\n", csv_field(&self.name), self.date, self.time);
         for (e, ex) in self.exercises.iter().enumerate() {
             if ex.sets.is_empty() {
-                out.push_str(&format!("{e},{},,,0\n", csv_field(&ex.name)));
+                out.push_str(&format!(
+                    "{e},{},{},,,0\n",
+                    csv_field(&ex.name),
+                    ex.unit.label()
+                ));
             }
             for s in &ex.sets {
                 out.push_str(&format!(
-                    "{e},{},{},{},{}\n",
+                    "{e},{},{},{},{},{}\n",
                     csv_field(&ex.name),
+                    ex.unit.label(),
                     weight_text(s.set.weight),
                     s.set.reps,
                     u8::from(s.done)
@@ -161,15 +166,17 @@ impl Workout {
         let mut index = None;
         for line in lines {
             let f = gym_data::split_csv(line);
-            let [e, name, weight, reps, done] = f.as_slice() else {
+            let [e, name, unit, weight, reps, done] = f.as_slice() else {
                 continue;
             };
+            let unit = Unit::parse(unit).unwrap_or_default();
             if index != Some(e.clone()) {
                 index = Some(e.clone());
                 workout.exercises.push(WorkExercise {
                     name: name.clone(),
                     sets: vec![],
                     previous: history.last_sets(name).to_vec(),
+                    unit,
                 });
             }
             let (Some(weight), Ok(reps)) = (gym_data::parse_weight(weight), reps.parse()) else {
@@ -177,7 +184,7 @@ impl Workout {
             };
             if let Some(ex) = workout.exercises.last_mut() {
                 ex.sets.push(WorkSet {
-                    set: SetLog { weight, reps },
+                    set: SetLog { weight, reps, unit },
                     done: done == "1",
                     touched: true,
                 });
@@ -187,7 +194,8 @@ impl Workout {
     }
 }
 
-/// A new workout from a template: each set starts at last session's weight and reps.
+/// A new workout from a template: each set starts at last session's weight and reps (in the
+/// exercise's unit, rounded to a half if last time was in the other).
 pub fn start(template: &Template, history: &History, date: String, time: String) -> Workout {
     let exercises = template
         .exercises
@@ -197,11 +205,13 @@ pub fn start(template: &Template, history: &History, date: String, time: String)
             let count = usize::from(e.sets).max(1);
             let sets = (0..count)
                 .map(|i| WorkSet {
-                    set: previous
-                        .get(i)
-                        .or(previous.last())
-                        .copied()
-                        .unwrap_or_default(),
+                    set: previous.get(i).or(previous.last()).map_or(
+                        SetLog {
+                            unit: e.unit,
+                            ..SetLog::default()
+                        },
+                        |s| s.start_in(e.unit),
+                    ),
                     done: false,
                     touched: false,
                 })
@@ -210,6 +220,7 @@ pub fn start(template: &Template, history: &History, date: String, time: String)
                 name: e.name.clone(),
                 sets,
                 previous,
+                unit: e.unit,
             }
         })
         .collect();
@@ -250,7 +261,8 @@ impl Gym {
             View::Templates => self.templates.len() + 1,
             // Name, the exercises, Add Exercise, Delete Workout.
             View::Edit(t) => self.templates.get(t).map_or(0, |t| t.exercises.len()) + 3,
-            View::Exercise(..) => 5,
+            // Name, Sets, Unit, Move Up, Move Down, Remove.
+            View::Exercise(..) => 6,
             View::Workout => self.workout.as_ref().map_or(0, |w| w.rows().len()),
         }
     }
@@ -311,9 +323,12 @@ impl Gym {
                 match e.and_then(|e| template.exercises.get_mut(e)) {
                     Some(exercise) => exercise.name = text,
                     None => {
+                        // A new exercise takes the unit of the one above it.
+                        let unit = template.exercises.last().map_or(Unit::Kg, |e| e.unit);
                         template.exercises.push(Exercise {
                             name: text,
                             sets: DEFAULT_SETS,
+                            unit,
                         });
                         // Stay on Add Exercise for the next one.
                         self.focus = template.exercises.len() + 1;
@@ -356,16 +371,18 @@ impl Ui {
         let rows = gym.workout.as_ref()?.rows();
         let row = rows.get(gym.focus).copied();
         if let (Some((field, _)), Some(Row::Set(e, s))) = (gym.editing, row) {
+            let ex = &mut gym.workout.as_mut()?.exercises[e];
+            let (step, fine_step) = ex.unit.steps();
             let fine = match action {
-                Action::NextTrack | Action::NavigateRight => FINE_STEP,
-                Action::PreviousTrack | Action::NavigateLeft => -FINE_STEP,
+                Action::NextTrack | Action::NavigateRight => fine_step,
+                Action::PreviousTrack | Action::NavigateLeft => -fine_step,
                 _ => 0,
             };
-            let set = &mut gym.workout.as_mut()?.exercises[e].sets[s];
+            let set = &mut ex.sets[s];
             if wheel != 0 || fine != 0 {
                 match field {
                     Field::Weight => {
-                        let step = if fine != 0 { fine } else { wheel * WEIGHT_STEP };
+                        let step = if fine != 0 { fine } else { wheel * step };
                         set.set.weight = (set.set.weight + step).clamp(WEIGHT_MIN, WEIGHT_MAX);
                     }
                     Field::Reps => {
@@ -426,8 +443,14 @@ impl Ui {
                     .sets
                     .last()
                     .map(|s| s.set)
-                    .or_else(|| ex.previous.get(n).or(ex.previous.last()).copied())
-                    .unwrap_or_default();
+                    .or_else(|| {
+                        let previous = ex.previous.get(n).or(ex.previous.last());
+                        previous.map(|s| s.start_in(ex.unit))
+                    })
+                    .unwrap_or(SetLog {
+                        unit: ex.unit,
+                        ..SetLog::default()
+                    });
                 ex.sets.push(WorkSet {
                     set,
                     done: false,
@@ -542,18 +565,23 @@ impl Ui {
                         self.keyboard = Some(Keyboard::new(Purpose::GymExercise(t, Some(e)), name));
                     }
                     1 => gym.adjusting = true,
-                    2 if e > 0 => {
+                    2 => {
+                        let exercise = exercises.get_mut(e)?;
+                        exercise.unit = exercise.unit.other();
+                        gym.save_templates();
+                    }
+                    3 if e > 0 => {
                         exercises.swap(e, e - 1);
                         gym.view = View::Exercise(t, e - 1);
                         gym.save_templates();
                     }
-                    3 if e + 1 < exercises.len() => {
+                    4 if e + 1 < exercises.len() => {
                         exercises.swap(e, e + 1);
                         gym.view = View::Exercise(t, e + 1);
                         gym.save_templates();
                     }
-                    4 if !gym.armed => gym.armed = true,
-                    4 => {
+                    5 if !gym.armed => gym.armed = true,
+                    5 => {
                         exercises.remove(e);
                         gym.save_templates();
                         gym.go(View::Edit(t), e + 1);

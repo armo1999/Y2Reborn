@@ -1836,7 +1836,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let gym_files = |ui: &mut Ui| {
         let templates = reborn_ui::gym_data::parse_templates(
-            "[Push]\nIncline Bench Press (Barbell) x3\nChest Dip (Assisted) x3\nCable Fly x3\n\
+            "[Push]\nIncline Bench Press (Barbell) x3\nChest Dip (Assisted) x3 lbs\nCable Fly x3\n\
              [Pull]\nDeadlift x3\nLat Pulldown x3\n[Legs]\nSquat x4\nLeg Press x3\n",
         );
         let history = reborn_ui::gym_data::parse_history(
@@ -1844,8 +1844,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
              2026-12-15,17:40,Push,Incline Bench Press (Barbell),1,40,10\n\
              2026-12-15,17:40,Push,Incline Bench Press (Barbell),2,45,7\n\
              2026-12-15,17:40,Push,Incline Bench Press (Barbell),3,45,6\n\
-             2026-12-15,17:40,Push,Chest Dip (Assisted),1,-30,8\n\
-             2026-12-15,17:40,Push,Chest Dip (Assisted),2,-30,8\n\
+             2026-12-15,17:40,Push,Chest Dip (Assisted),1,-13.61,-30,8,lbs\n\
+             2026-12-15,17:40,Push,Chest Dip (Assisted),2,-13.61,-30,8,lbs\n\
              2026-12-16,18:05,Pull,Deadlift,1,100,5\n",
         );
         ui.gym.set_files(templates, history);

@@ -104,12 +104,13 @@ fn select_edits_kg_then_reps_then_ticks_and_finish_logs_the_ticked_sets() {
     let Some(Save::Finish { rows, .. }) = ui.gym.outbox.first() else {
         panic!("{:?}", ui.gym.outbox);
     };
-    assert_eq!(rows, "2026-12-18,17:38,Push,Bench,1,44.5,9\n");
+    assert_eq!(rows, "2026-12-18,17:38,Push,Bench,1,44.5,98.11,9,kg\n");
     assert_eq!(
         ui.gym.history.last_sets("Bench"),
         [SetLog {
             weight: 4450,
-            reps: 9
+            reps: 9,
+            unit: Unit::Kg
         }]
     );
 }
@@ -216,11 +217,14 @@ fn workouts_are_made_and_changed_on_the_player() {
     ui.gym.typed(&purpose, "Leg Press".into()).unwrap();
     assert_eq!(ui.gym.focus, 3, "still on Add Exercise");
     assert_eq!(ui.gym.typed(&purpose, String::new()), Err("Type a name"));
-    // Leg Press: up above Squat, then four sets.
+    // Leg Press: in lbs, up above Squat, then four sets.
     ui.gym.focus = 2;
     press(&mut ui, &mut m, Action::Select);
     assert_eq!(ui.gym.view, View::Exercise(0, 1));
     ui.gym.focus = 2;
+    press(&mut ui, &mut m, Action::Select); // Unit: kg to lbs
+    assert!(ui.keyboard.is_none());
+    ui.gym.focus = 3;
     press(&mut ui, &mut m, Action::Select);
     assert_eq!(ui.gym.view, View::Exercise(0, 0));
     ui.gym.focus = 1;
@@ -232,18 +236,23 @@ fn workouts_are_made_and_changed_on_the_player() {
         [
             Exercise {
                 name: "Leg Press".into(),
-                sets: 4
+                sets: 4,
+                unit: Unit::Lbs
             },
             Exercise {
                 name: "Squat".into(),
-                sets: 3
+                sets: 3,
+                unit: Unit::Kg
             }
         ]
     );
     let Some(Save::Templates(text)) = ui.gym.outbox.last() else {
         panic!();
     };
-    assert!(text.ends_with("[Legs]\nLeg Press x4\nSquat x3\n"), "{text}");
+    assert!(
+        text.ends_with("[Legs]\nLeg Press x4 lbs\nSquat x3\n"),
+        "{text}"
+    );
     // Back twice to the list; a held Select edits, and Delete asks twice.
     press(&mut ui, &mut m, Action::Back);
     press(&mut ui, &mut m, Action::Back);
@@ -281,4 +290,42 @@ fn every_page_draws() {
         });
         assert!(!ui.draw(&m, &[], false).is_empty());
     }
+}
+
+#[test]
+fn an_exercise_in_lbs_steps_in_pounds_and_logs_both_units() {
+    let mut ui = gym_ui();
+    let mut m = model();
+    let mut t = gym_data::parse_templates("[Push]\nBench x1 lbs\n").remove(0);
+    t.name = "Push".into();
+    ui.gym.set_files(vec![t], history());
+    press(&mut ui, &mut m, Action::Select);
+    let w = ui.gym.workout.as_ref().unwrap();
+    // Last time 40 kg × 10, logged in kg: it starts at 88 lb (rounded to a half).
+    assert_eq!(
+        w.exercises[0].sets[0].set,
+        SetLog {
+            weight: 8800,
+            reps: 10,
+            unit: Unit::Lbs
+        }
+    );
+    press(&mut ui, &mut m, Action::Select);
+    press(&mut ui, &mut m, Action::WheelClockwise(1)); // +5 lb
+    press(&mut ui, &mut m, Action::NextTrack); // +1 lb
+    press(&mut ui, &mut m, Action::Select);
+    press(&mut ui, &mut m, Action::Select);
+    assert_eq!(
+        ui.gym.workout.as_ref().unwrap().exercises[0].sets[0]
+            .set
+            .weight,
+        9400
+    );
+    ui.gym.focus = 2; // Finish
+    ui.gym.outbox.clear();
+    press(&mut ui, &mut m, Action::Select);
+    let Some(Save::Finish { rows, .. }) = ui.gym.outbox.first() else {
+        panic!("{:?}", ui.gym.outbox);
+    };
+    assert_eq!(rows, "2026-12-18,17:38,Push,Bench,1,42.64,94,10,lbs\n");
 }

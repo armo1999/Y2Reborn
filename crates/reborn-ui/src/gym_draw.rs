@@ -6,7 +6,7 @@ use crate::{
     canvas::{Canvas, Icon},
     components,
     gym::{Field, Row, View, Workout},
-    gym_data::{weight_text, SetLog},
+    gym_data::{weight_text, SetLog, Unit},
     text::{self, Face},
     theme::{color, HEIGHT, WIDTH},
     Ui,
@@ -147,12 +147,10 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
                 return;
             };
             let mut lines = vec![line("Name", template.name.clone(), color::TEXT)];
-            lines.extend(
-                template
-                    .exercises
-                    .iter()
-                    .map(|e| line(e.name.clone(), sets_text(e.sets), color::TEXT)),
-            );
+            lines.extend(template.exercises.iter().map(|e| {
+                let detail = format!("{} · {}", sets_text(e.sets), e.unit.label());
+                line(e.name.clone(), detail, color::TEXT)
+            }));
             lines.push(line("+ Add Exercise", "", color::TEXT));
             lines.push(if gym.armed {
                 line("Press again to delete", "", color::MUTED)
@@ -176,6 +174,7 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
             vec![
                 line("Name", exercise.name.clone(), color::TEXT),
                 line("Sets", sets, color::TEXT),
+                line("Unit", exercise.unit.label(), color::TEXT),
                 line("Move Up", "", if e > 0 { color::TEXT } else { color::DIM }),
                 line(
                     "Move Down",
@@ -249,7 +248,7 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
 #[derive(Clone, Copy)]
 enum Part {
     Heading(usize),
-    Columns,
+    Columns(usize),
     Focus(Row),
 }
 
@@ -257,7 +256,7 @@ enum Part {
 fn part_height(part: Part) -> f32 {
     match part {
         Part::Heading(_) => 34.,
-        Part::Columns => 20.,
+        Part::Columns(_) => 20.,
         Part::Focus(Row::Set(..)) => 38.,
         Part::Focus(Row::AddSet(_)) => 40.,
         Part::Focus(Row::Finish | Row::Discard) => 46.,
@@ -269,7 +268,7 @@ fn parts(w: &Workout) -> Vec<Part> {
     for (e, ex) in w.exercises.iter().enumerate() {
         parts.push(Part::Heading(e));
         if !ex.sets.is_empty() {
-            parts.push(Part::Columns);
+            parts.push(Part::Columns(e));
         }
         parts.extend((0..ex.sets.len()).map(|s| Part::Focus(Row::Set(e, s))));
         parts.push(Part::Focus(Row::AddSet(e)));
@@ -279,10 +278,15 @@ fn parts(w: &Workout) -> Vec<Part> {
     parts
 }
 
-fn prev_text(set: Option<&SetLog>) -> String {
+/// Last time's set in the exercise's unit ("45 kg × 7"), rounded to a half if it was logged in
+/// the other.
+fn prev_text(set: Option<&SetLog>, unit: Unit) -> String {
     set.map_or_else(
         || "—".into(),
-        |s| format!("{} kg × {}", weight_text(s.weight), s.reps),
+        |s| {
+            let s = s.start_in(unit);
+            format!("{} {} × {}", weight_text(s.weight), unit.short(), s.reps)
+        },
     )
 }
 
@@ -340,14 +344,14 @@ fn workout(c: &mut Canvas, ui: &Ui, w: &Workout) {
                     color::TEXT,
                 );
             }
-            Part::Columns => {
+            Part::Columns(e) => {
                 let cy = y + h / 2.;
                 let col = |c: &mut Canvas, cx: f32, label: &str| {
                     c.text_mid_center(cx, cy, label, Face::R13, color::MUTED);
                 };
                 col(c, SET_X + SET_W / 2., "Set");
                 col(c, PREV_CX, "Previous");
-                col(c, KG_X + KG_W / 2., "kg");
+                col(c, KG_X + KG_W / 2., w.exercises[e].unit.label());
                 col(c, REPS_X + REPS_W / 2., "Reps");
                 c.icon(Icon::Check, TICK_X + TICK_W / 2., cy, 14., color::MUTED);
             }
@@ -383,7 +387,7 @@ fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, se
                 Face::S15,
                 color::TEXT,
             );
-            let prev = text::fit(Face::R15, &prev_text(ex.previous.get(s)), PREV_W);
+            let prev = text::fit(Face::R15, &prev_text(ex.previous.get(s), ex.unit), PREV_W);
             let prev_tint = if ex.previous.get(s).is_some() {
                 color::MUTED
             } else {
