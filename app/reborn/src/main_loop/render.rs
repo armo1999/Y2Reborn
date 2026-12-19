@@ -45,6 +45,15 @@ impl MainLoop {
             if rt.graphics.is_none() && fading {
                 rt.boot_fade -= 1;
             }
+            // Gym draws as little as it can: a frame the same as the one on the panel is not sent.
+            let gym_frame =
+                (rt.model.screen == Screen::Gym && !fading && self.first_frame_presented)
+                    .then(|| crate::gym::frame_hash(&draw));
+            if gym_frame.is_some() && gym_frame == crate::gym::presented_frame() {
+                rt.dirty.rendered();
+                return;
+            }
+            crate::gym::set_presented_frame(None);
             let mut presentation_failed = false;
             if let Some(g) = &mut rt.graphics {
                 if let Err(e) = g.render(&draw) {
@@ -64,6 +73,7 @@ impl MainLoop {
                     }
                 } else {
                     rt.graphics_recovery.presented();
+                    crate::gym::set_presented_frame(gym_frame);
                     if self.performance.enabled() {
                         self.performance.record(
                             "frame",

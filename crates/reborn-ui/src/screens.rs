@@ -74,7 +74,7 @@ fn native_screen(
     match m.screen {
         Screen::Lyrics => crate::lyrics::draw(c, ui, m),
         Screen::Snake => crate::snake::draw(c, ui),
-        Screen::Gym => crate::gym_draw::draw(c, ui, m),
+        Screen::Gym => crate::gym_draw::draw(c, ui),
         Screen::WhatsNew => crate::whats_new::draw(c, ui),
         Screen::NowPlaying if m.current().is_some_and(Track::is_video) => {
             if let Some(film) = m.current() {

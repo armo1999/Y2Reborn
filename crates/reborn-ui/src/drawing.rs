@@ -44,7 +44,14 @@ impl Ui {
                     || (filter != here.1 && screen != Screen::Search)
                     || (screen == Screen::Search && section(&filter) != section(&here.1));
                 // Cover Flow's cover flight is its own transition.
-                if moved && !m.screen_off && self.transition.get().is_none() && !old.is_empty() {
+                // Gym draws as little as it can: it neither slides in nor out.
+                let still = screen == Screen::Gym || here.0 == Screen::Gym;
+                if moved
+                    && !still
+                    && !m.screen_off
+                    && self.transition.get().is_none()
+                    && !old.is_empty()
+                {
                     *self.slide.borrow_mut() = Some(Slide {
                         started: now,
                         push: here.2 >= depth,

@@ -1,15 +1,16 @@
-//! Gym's pages, drawn with flat rectangles and text only (no pictures), so they cost little on
-//! the Y2. The workout page follows the familiar table: Set, Previous, kg, Reps and a tick.
+//! Gym's pages, drawn to cost the Y2 as little as possible: flat greyscale rectangles and text,
+//! no pictures, no colour and no motion (the focus jumps, nothing slides or fades, so a press
+//! draws one frame and the loop goes back to sleep). The workout page follows the familiar
+//! table: Set, Previous, kg, Reps and a tick.
 use crate::{
     canvas::{Canvas, Icon},
     components,
     gym::{Field, Row, View, Workout},
     gym_data::{weight_text, SetLog},
     text::{self, Face},
-    theme::{alpha, color, HEIGHT, WIDTH},
+    theme::{color, HEIGHT, WIDTH},
     Ui,
 };
-use reborn_core::AppModel;
 
 const TOP: f32 = 40.;
 const ROW_H: f32 = 48.;
@@ -24,9 +25,17 @@ const REPS_X: f32 = 298.;
 const REPS_W: f32 = 76.;
 const TICK_X: f32 = 384.;
 const TICK_W: f32 = 62.;
+/// The greys: boxes, the focus row, a ticked set's box; white and the text greys do the rest.
 const BOX: u32 = color::RING_TRACK;
+const FOCUS: u32 = 0x2E3035FF;
+const TICKED: u32 = 0x6A6D74FF;
 
-pub(crate) fn draw(c: &mut Canvas, ui: &Ui, m: &AppModel) {
+/// The focused row: a plain grey bar, with no glide.
+fn focus_bar(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32) {
+    c.rrect(x, y, w, h, 10., FOCUS);
+}
+
+pub(crate) fn draw(c: &mut Canvas, ui: &Ui) {
     let gym = &ui.gym;
     let view = if gym.workout.is_some() {
         View::Workout
@@ -59,7 +68,11 @@ pub(crate) fn draw(c: &mut Canvas, ui: &Ui, m: &AppModel) {
     }
     // Rows that scrolled up go under the status bar.
     c.rect(0., 0., WIDTH, TOP, color::BG);
-    components::status_bar(c, ui, m, &title, true);
+    // A plain title in place of the status bar: no coloured icons, no clock ticking over.
+    c.icon(Icon::Back, 22., 18., 22., color::TEXT);
+    c.text_mid(44., 18., WIDTH - 60., &title, Face::S15, color::TEXT);
+    // Nothing on these pages moves.
+    c.moving.clear();
 }
 
 /// A plain list row: label on the left, detail on the right.
@@ -101,7 +114,6 @@ fn sets_text(n: u8) -> String {
 
 fn plan(c: &mut Canvas, ui: &Ui, view: View) {
     let gym = &ui.gym;
-    let accent = ui.accent();
     let mut hint = "";
     let lines: Vec<Line> = match view {
         View::Templates => {
@@ -122,7 +134,7 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
                     line(t.name.clone(), format!("{what} · {when}"), color::TEXT)
                 })
                 .collect();
-            lines.push(line("New Workout", "", accent));
+            lines.push(line("+ New Workout", "", color::TEXT));
             hint = if gym.templates.is_empty() {
                 "Or write them in Gym/templates.txt over USB"
             } else {
@@ -141,11 +153,11 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
                     .iter()
                     .map(|e| line(e.name.clone(), sets_text(e.sets), color::TEXT)),
             );
-            lines.push(line("Add Exercise", "", accent));
+            lines.push(line("+ Add Exercise", "", color::TEXT));
             lines.push(if gym.armed {
-                line("Press again to delete", "", color::DANGER)
+                line("Press again to delete", "", color::MUTED)
             } else {
-                line("Delete Workout", "", color::DANGER)
+                line("Delete Workout", "", color::MUTED)
             });
             lines
         }
@@ -175,9 +187,9 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
                     },
                 ),
                 if gym.armed {
-                    line("Press again to remove", "", color::DANGER)
+                    line("Press again to remove", "", color::MUTED)
                 } else {
-                    line("Remove Exercise", "", color::DANGER)
+                    line("Remove Exercise", "", color::MUTED)
                 },
             ]
         }
@@ -198,7 +210,7 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
         let mid = y + ROW_H / 2.;
         let selected = i == focus;
         if selected {
-            components::focus_row(c, 10., y + 2., WIDTH - 26., ROW_H - 4.);
+            focus_bar(c, 10., y + 2., WIDTH - 26., ROW_H - 4.);
         } else if i > first && i - 1 != focus {
             c.rect(28., y, WIDTH - 52., 1., color::RULE);
         }
@@ -212,7 +224,7 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
         if !row.detail.is_empty() {
             let detail = text::fit(Face::R13, &row.detail, 200.);
             let tint = if selected && gym.adjusting {
-                accent
+                color::TEXT
             } else {
                 color::MUTED
             };
@@ -226,7 +238,7 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
         first,
         lines.len(),
         visible,
-        accent,
+        color::TEXT,
     );
     if !hint.is_empty() {
         c.text_center(WIDTH / 2., HEIGHT - 10., hint, Face::R13, color::DIM);
@@ -276,7 +288,6 @@ fn prev_text(set: Option<&SetLog>) -> String {
 
 fn workout(c: &mut Canvas, ui: &Ui, w: &Workout) {
     let gym = &ui.gym;
-    let accent = ui.accent();
     let parts = parts(w);
     // Lay out: each part's top, and the focused row's span (with its exercise's name above
     // the first set, so the name scrolls in with it).
@@ -320,7 +331,14 @@ fn workout(c: &mut Canvas, ui: &Ui, w: &Workout) {
         match *part {
             Part::Heading(e) => {
                 let name = &w.exercises[e].name;
-                c.text_mid(SET_X, y + h / 2. + 2., WIDTH - 40., name, Face::S17, accent);
+                c.text_mid(
+                    SET_X,
+                    y + h / 2. + 2.,
+                    WIDTH - 40.,
+                    name,
+                    Face::S17,
+                    color::TEXT,
+                );
             }
             Part::Columns => {
                 let cy = y + h / 2.;
@@ -342,29 +360,18 @@ fn workout(c: &mut Canvas, ui: &Ui, w: &Workout) {
     let rows = w.rows().len();
     let shown = ((room / 40.) as usize).max(1);
     let position = (offset / (total - room).max(1.) * rows.saturating_sub(shown) as f32) as usize;
-    components::scroll_rail(c, TOP + 4., room - 8., position, rows, shown, accent);
+    components::scroll_rail(c, TOP + 4., room - 8., position, rows, shown, color::TEXT);
 }
 
 fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, selected: bool) {
     let gym = &ui.gym;
-    let accent = ui.accent();
     let cy = y + h / 2.;
     match row {
         Row::Set(e, s) => {
             let ex = &w.exercises[e];
             let set = ex.sets[s];
-            if set.done {
-                c.rrect(
-                    8.,
-                    y + 2.,
-                    WIDTH - 24.,
-                    h - 4.,
-                    10.,
-                    alpha(color::SUCCESS, 0x2A),
-                );
-            }
             if selected {
-                components::focus_row(c, 8., y + 1., WIDTH - 24., h - 2.);
+                focus_bar(c, 8., y + 1., WIDTH - 24., h - 2.);
             }
             let bh = h - 10.;
             let by = cy - bh / 2.;
@@ -391,8 +398,8 @@ fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, se
             };
             let cell = |c: &mut Canvas, x: f32, w: f32, label: &str, field: Field| {
                 if editing == Some(field) {
-                    c.rrect(x, by, w, bh, 7., accent);
-                    c.text_mid_center(x + w / 2., cy, label, Face::S17, color::ON_ACCENT);
+                    c.rrect(x, by, w, bh, 7., color::TEXT);
+                    c.text_mid_center(x + w / 2., cy, label, Face::S17, color::INK);
                 } else {
                     c.rrect(x, by, w, bh, 7., BOX);
                     c.text_mid_center(x + w / 2., cy, label, Face::S17, value);
@@ -401,7 +408,7 @@ fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, se
             cell(c, KG_X, KG_W, &weight_text(set.set.weight), Field::Weight);
             cell(c, REPS_X, REPS_W, &set.set.reps.to_string(), Field::Reps);
             let (fill, tick) = if set.done {
-                (color::SUCCESS, color::TEXT)
+                (TICKED, color::TEXT)
             } else {
                 (BOX, color::DIM)
             };
@@ -411,7 +418,7 @@ fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, se
         Row::AddSet(_) => {
             let (x, bw, bh) = (SET_X, TICK_X + TICK_W - SET_X, 28.);
             if selected {
-                components::focus_row(c, 8., y + 3., WIDTH - 24., h - 6.);
+                focus_bar(c, 8., y + 3., WIDTH - 24., h - 6.);
             } else {
                 c.rrect(x, cy - bh / 2., bw, bh, 8., BOX);
             }
@@ -419,15 +426,13 @@ fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, se
         }
         Row::Finish => {
             let (x, bw, bh) = (SET_X, TICK_X + TICK_W - SET_X, 36.);
-            let fill = if selected {
-                color::SUCCESS
+            let ink = if selected {
+                c.rrect(x, cy - bh / 2., bw, bh, 10., color::TEXT);
+                color::INK
             } else {
-                alpha(color::SUCCESS, 0x55)
+                c.rrect_outline(x, cy - bh / 2., bw, bh, 10., 2., color::DIM);
+                color::TEXT
             };
-            c.rrect(x, cy - bh / 2., bw, bh, 10., fill);
-            if selected {
-                c.rrect_outline(x, cy - bh / 2., bw, bh, 10., 2., color::TEXT);
-            }
             let ticked = w
                 .exercises
                 .iter()
@@ -438,18 +443,18 @@ fn focus_part(c: &mut Canvas, ui: &Ui, w: &Workout, row: Row, y: f32, h: f32, se
                 1 => "Finish · 1 set".to_owned(),
                 n => format!("Finish · {n} sets"),
             };
-            c.text_mid_center(WIDTH / 2. - 8., cy, &label, Face::S17, color::TEXT);
+            c.text_mid_center(WIDTH / 2. - 8., cy, &label, Face::S17, ink);
         }
         Row::Discard => {
             if selected {
-                components::focus_row(c, 8., y + 4., WIDTH - 24., h - 8.);
+                focus_bar(c, 8., y + 4., WIDTH - 24., h - 8.);
             }
-            let label = if gym.armed && selected {
-                "Press again to discard"
+            let (label, tint) = if gym.armed && selected {
+                ("Press again to discard", color::TEXT)
             } else {
-                "Discard Workout"
+                ("Discard Workout", color::MUTED)
             };
-            c.text_mid_center(WIDTH / 2. - 8., cy, label, Face::R15, color::DANGER);
+            c.text_mid_center(WIDTH / 2. - 8., cy, label, Face::R15, tint);
         }
     }
 }

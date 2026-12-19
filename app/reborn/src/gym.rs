@@ -10,9 +10,28 @@ use std::time::SystemTime;
 thread_local! {
     static SHOWN: Cell<bool> = const { Cell::new(false) };
     static DRAFT_READ: Cell<bool> = const { Cell::new(false) };
+    /// The Gym frame last presented (`frame_hash`), while it is still on the panel.
+    static PRESENTED: Cell<Option<u64>> = const { Cell::new(None) };
     /// When the templates file and the log were last read.
     static READ_AT: RefCell<(Option<SystemTime>, Option<SystemTime>)> =
         const { RefCell::new((None, None)) };
+}
+
+/// A frame's fingerprint: every quad's place, size, colour and texture.
+pub(crate) fn frame_hash(draw: &[reborn_graphics::Quad]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for q in draw {
+        [q.x, q.y, q.w, q.h].map(f32::to_bits).hash(&mut h);
+        (q.color, q.tex, q.src, q.warp.is_some()).hash(&mut h);
+    }
+    h.finish()
+}
+pub(crate) fn presented_frame() -> Option<u64> {
+    PRESENTED.get()
+}
+pub(crate) fn set_presented_frame(hash: Option<u64>) {
+    PRESENTED.set(hash);
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -57,6 +76,10 @@ impl Runtime {
     /// Read the files on arriving at Gym, and write what Gym asked for.
     pub(crate) fn gym_tick(&mut self) {
         let shown = self.model.screen == Screen::Gym && !self.model.screen_off;
+        if !shown {
+            // A dark or other screen: the next Gym frame is always sent.
+            PRESENTED.set(None);
+        }
         if shown && !SHOWN.get() {
             self.gym_read();
         }
