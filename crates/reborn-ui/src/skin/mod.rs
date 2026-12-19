@@ -359,6 +359,8 @@ pub(crate) enum Flag {
     Check,
     Checked,
     Chevron,
+    /// The row that opens Spotify (Home), for a logo beside it.
+    SpotifyRow,
     HasDetail,
     RowArt,
     Numbered,
@@ -423,6 +425,7 @@ const FLAGS: &[(&str, Flag, bool)] = &[
     ("check", Flag::Check, true),
     ("checked", Flag::Checked, true),
     ("chevron", Flag::Chevron, true),
+    ("spotify_row", Flag::SpotifyRow, true),
     ("has_detail", Flag::HasDetail, true),
     ("row_art", Flag::RowArt, true),
     ("numbered", Flag::Numbered, true),

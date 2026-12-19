@@ -38,7 +38,7 @@ see [When something goes wrong](#when-something-goes-wrong).
 
 ## The fastest start: change a shipped skin
 
-Reborn comes with 22 skins, and each is a complete example. The easiest way to make your own is to copy one and
+Reborn comes with 23 skins, and each is a complete example. The easiest way to make your own is to copy one and
 change it:
 
 1. Download a skin folder from [`skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/skins) on GitHub, for
@@ -618,8 +618,8 @@ them white to take the element's colour, or give that element `"#FFFFFF"` to kee
 
 ### The shipped skins
 
-Reborn ships 22 skins in [`skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/skins): Classic (from Monty
-Anderson's y2k), Mono, Colour, Video, Nano Glass, Walkman, Terminal, Winamp, Paper, Big Type, Cassette, Neon Night,
+Reborn ships 23 skins in [`skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/skins): Classic (from Monty
+Anderson's y2k), Classic Dark, Mono, Colour, Video, Nano Glass, Walkman, Terminal, Winamp, Paper, Big Type, Cassette, Neon Night,
 Zune, Bunny Bow, Pixel Quest, Gilded Grove, Mini Silver, Pink, Blue, Green and Gold, and Luna XP (contributed by
 eNKay). Mono, Colour, Video and Classic follow the click-wheel players from 2004 to 2009, one look each, and show
 song lengths on album pages (`{row_duration}`) and the seek screen (`scrub`). Each is a complete example to read and copy. Classic's pictures are

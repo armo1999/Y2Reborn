@@ -14,6 +14,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 
 /// How often Now Playing asks what Spotify plays.
 const POLL_EVERY: Duration = Duration::from_secs(3);
+/// The longest wait for Soloist's song to get under way before the sound opens anyway.
+const OPEN_WAIT: Duration = Duration::from_secs(4);
 /// How long the sign-in code stays on screen.
 const SIGN_IN_FOR: Duration = Duration::from_secs(10 * 60);
 
@@ -41,6 +43,9 @@ struct State {
     next_poll: Option<Instant>,
     /// When the speaker's link was last looked at.
     speaker_checked: Option<Instant>,
+    /// Soloist: the sound opens once Spotify says the song is under way (or at this time at
+    /// the latest). Opened at once, the player sat silent until paused and played again.
+    open_by: Option<Instant>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -55,6 +60,7 @@ impl Default for State {
             polling: false,
             next_poll: None,
             speaker_checked: None,
+            open_by: None,
         }
     }
 }
@@ -303,6 +309,15 @@ impl Runtime {
         self.radio_art = None;
         self.radio_art_pending = None;
         self.art = false;
+        if spotify::speaker::soloist() {
+            STATE.with_borrow_mut(|s| {
+                s.just_played = true;
+                s.open_by = Some(Instant::now() + OPEN_WAIT);
+                s.next_poll = Some(Instant::now() + Duration::from_millis(400));
+            });
+            self.ui.flash("Starting Spotify…");
+            return Ok(());
+        }
         STATE.with_borrow_mut(|s| {
             s.just_played = true;
             s.next_poll = Some(Instant::now() + Duration::from_secs(1));
@@ -425,9 +440,29 @@ impl Runtime {
     }
 
     /// The song Spotify plays, on Now Playing and the Spotify menu.
+    /// Open Spotify's sound now (Soloist's song is under way, or the wait ran out).
+    fn spotify_open(&mut self) {
+        STATE.with_borrow_mut(|s| {
+            s.open_by = None;
+            s.next_poll = Some(Instant::now() + Duration::from_secs(1));
+        });
+        if !self.model.current().is_some_and(is_spotify) {
+            return;
+        }
+        if let Err(e) = self.load() {
+            self.ui.flash(e);
+        }
+    }
+
     fn spotify_now(&mut self, playing: Playing) {
         if !self.model.current().is_some_and(is_spotify) {
             return;
+        }
+        if playing.playing
+            && playing.progress_ms >= 300
+            && STATE.with_borrow(|s| s.open_by.is_some())
+        {
+            self.spotify_open();
         }
         self.ui.spotify.clock = Some(reborn_ui::SpotifyClock {
             progress_ms: playing.progress_ms,
@@ -574,7 +609,8 @@ impl Runtime {
             (was, just)
         });
         // Soloist pauses and goes on itself first: the Web API's resume can start the song over.
-        if was && !active {
+        // While a new song's sound waits to open, nothing plays here, and that is no pause.
+        if was && !active && STATE.with_borrow(|s| s.open_by.is_none()) {
             self.spotify_control("spotify-pause", |c| {
                 if spotify::speaker::soloist() && spotify::speaker::soloist_ctl("pause").is_ok() {
                     return Ok(());
@@ -591,6 +627,26 @@ impl Runtime {
         }
         if !spotify {
             self.ui.spotify.now = None;
+            return;
+        }
+        let waiting = STATE.with_borrow(|s| s.open_by);
+        if let Some(by) = waiting {
+            if Instant::now() >= by {
+                self.spotify_open();
+            } else if STATE
+                .with_borrow(|s| !s.polling && s.next_poll.is_none_or(|t| Instant::now() >= t))
+            {
+                STATE.with_borrow_mut(|s| {
+                    s.polling = true;
+                    s.next_poll = Some(Instant::now() + Duration::from_millis(400));
+                });
+                if self
+                    .spotify_spawn("spotify-now", |c| Reply::Playing(c.playing()))
+                    .is_err()
+                {
+                    STATE.with_borrow_mut(|s| s.polling = false);
+                }
+            }
             return;
         }
         let due = STATE.with_borrow(|s| {

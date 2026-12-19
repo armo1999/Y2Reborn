@@ -62,7 +62,8 @@
   "fill": "images/fill.png",
   "battery": "images/battery.png",
   "battery_fill": "images/battery_fill.png",
-  "battery_low": "images/battery_low.png"
+  "battery_low": "images/battery_low.png",
+  "spotify": "images/spotify.png"
  },
  "parts": {
   "titlebar": [
@@ -455,6 +456,15 @@
       "align": "right",
       "color": "muted",
       "if": "has_detail"
+     },
+     {
+      "type": "image",
+      "if": "spotify_row",
+      "x": 214,
+      "y": 8,
+      "w": 19,
+      "h": 19,
+      "image": "spotify"
      }
     ],
     "focused": [
@@ -509,6 +519,15 @@
       "align": "right",
       "color": "white",
       "if": "has_detail"
+     },
+     {
+      "type": "image",
+      "if": "spotify_row",
+      "x": 190,
+      "y": 8,
+      "w": 19,
+      "h": 19,
+      "image": "spotify"
      }
     ]
    },

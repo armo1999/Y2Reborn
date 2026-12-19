@@ -179,6 +179,7 @@ impl Scene<'_> {
             Flag::Check => row.is_some_and(|r| matches!(r.item.kind, RowKind::Check(_))),
             Flag::Checked => row.is_some_and(|r| r.item.kind == RowKind::Check(true)),
             Flag::Chevron => row.is_some_and(|r| r.item.kind == RowKind::Chevron),
+            Flag::SpotifyRow => row.is_some_and(|r| r.item.key == "spotify"),
             Flag::HasDetail => row.is_some_and(|r| !r.item.secondary.is_empty()),
             Flag::RowArt => row.is_some_and(|r| {
                 r.item.art.is_some()
