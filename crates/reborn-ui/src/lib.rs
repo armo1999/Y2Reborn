@@ -419,8 +419,12 @@ pub struct SpotifyView {
     /// The opened playlist or album, and its songs.
     pub opened: Option<reborn_core::spotify::SpotifyItem>,
     pub tracks: Vec<reborn_core::spotify::SpotifyItem>,
-    /// The opened artist's albums and singles.
+    /// The opened artist's albums and singles (or, from Artists, their saved albums and songs).
     pub artist: Vec<reborn_core::spotify::SpotifyItem>,
+    /// Liked songs and saved albums, as Artists last loaded them.
+    pub library: Vec<reborn_core::spotify::SpotifyItem>,
+    /// The song's place in what was played ("3 of 9"); its number unknown when it isn't found.
+    pub place: Option<(Option<usize>, usize)>,
     /// Ten more songs for the search are on their way; or none came last time.
     pub more_loading: bool,
     pub no_more: bool,

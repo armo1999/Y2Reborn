@@ -24,6 +24,8 @@ enum Reply {
     Tracks(u64, Result<Vec<SpotifyItem>, Error>),
     Artist(u64, Result<Vec<SpotifyItem>, Error>),
     More(u64, Result<Vec<SpotifyItem>, Error>),
+    /// Liked songs and saved albums, for Artists.
+    Library(u64, Result<(Vec<SpotifyItem>, Vec<SpotifyItem>), Error>),
     Started(Result<(), Error>),
     Playing(Result<Option<Playing>, Error>),
     Name(String),
@@ -48,6 +50,8 @@ struct State {
     /// Soloist: the sound opens once Spotify says the song is under way (or at this time at
     /// the latest). Opened at once, the player sat silent until paused and played again.
     open_by: Option<Instant>,
+    /// The songs (addresses) of what was played last, in order: Now Playing's "3 of 9".
+    context: Vec<String>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -63,6 +67,7 @@ impl Default for State {
             next_poll: None,
             speaker_checked: None,
             open_by: None,
+            context: vec![],
         }
     }
 }
@@ -206,12 +211,40 @@ impl Runtime {
                         match request {
                             SpotifyRequest::Playlists => c.playlists(),
                             SpotifyRequest::Liked => c.liked(),
-                            SpotifyRequest::Albums => c.albums(),
+                            SpotifyRequest::Albums => c.albums().map(|mut a| {
+                                a.sort_by_cached_key(|i| sort_name(&i.name));
+                                a
+                            }),
                             SpotifyRequest::Search(text) => c.search(&text),
                             _ => Ok(vec![]),
                         },
                     )
                 })?;
+            }
+            SpotifyRequest::Artists => {
+                let sequence = STATE.with_borrow_mut(|s| {
+                    s.sequence += 1;
+                    s.sequence
+                });
+                self.spotify_spawn("spotify-library", move |c| {
+                    Reply::Library(
+                        sequence,
+                        c.liked().and_then(|songs| Ok((songs, c.albums()?))),
+                    )
+                })?;
+            }
+            SpotifyRequest::PlayArtistSong(index) => {
+                let songs: Vec<&SpotifyItem> = self
+                    .ui
+                    .spotify
+                    .artist
+                    .iter()
+                    .filter(|i| i.is_track())
+                    .collect();
+                let chosen = self.ui.spotify.artist.get(index).ok_or("Not found")?;
+                let offset = songs.iter().position(|s| s.uri == chosen.uri).unwrap_or(0);
+                let uris = songs.iter().map(|s| s.uri.clone()).collect();
+                self.spotify_play(uris, None, offset)?;
             }
             SpotifyRequest::MoreSongs => {
                 let Some(SpotifyRequest::Search(query)) = self.ui.spotify.last_request.clone()
@@ -309,6 +342,18 @@ impl Runtime {
         if !self.ui.online() {
             return Err("Connect to Wi-Fi to play Spotify".into());
         }
+        let context_songs = if context.is_some() {
+            self.ui
+                .spotify
+                .tracks
+                .iter()
+                .map(|t| t.uri.clone())
+                .collect()
+        } else {
+            uris.clone()
+        };
+        STATE.with_borrow_mut(|s| s.context = context_songs);
+        self.ui.spotify.place = None;
         // Up to 100 songs go with one request, starting with the chosen one.
         let uris: Vec<String> = uris.into_iter().skip(offset).take(100).collect();
         self.spotify_spawn("spotify-play", move |c| {
@@ -434,6 +479,20 @@ impl Runtime {
             {
                 let _ = result;
             }
+            Reply::Library(n, _) if n != sequence => {}
+            Reply::Library(_, result) => {
+                self.ui.spotify.loading = false;
+                match result {
+                    Ok((songs, albums)) => {
+                        self.ui.spotify.items = library_artists(&songs, &albums);
+                        self.ui.spotify.library = songs.into_iter().chain(albums).collect();
+                    }
+                    Err(e) => {
+                        self.ui.spotify.error = Some(e.message());
+                        self.spotify_error(&e);
+                    }
+                }
+            }
             Reply::Items(_, result) => {
                 self.ui.spotify.loading = false;
                 match result {
@@ -540,6 +599,18 @@ impl Runtime {
         {
             self.spotify_open();
         }
+        let place = STATE.with_borrow(|s| {
+            (!s.context.is_empty()).then(|| {
+                (
+                    s.context
+                        .iter()
+                        .position(|u| *u == playing.uri)
+                        .map(|i| i + 1),
+                    s.context.len(),
+                )
+            })
+        });
+        self.ui.spotify.place = place;
         self.ui.spotify.clock = Some(reborn_ui::SpotifyClock {
             progress_ms: playing.progress_ms,
             duration_ms: playing.duration_ms,
@@ -740,5 +811,87 @@ impl Runtime {
                 STATE.with_borrow_mut(|s| s.polling = false);
             }
         }
+    }
+}
+
+/// A name as the iPod sorted it: letters' case and a leading "The " ignored.
+fn sort_name(name: &str) -> String {
+    let lower = name.to_lowercase();
+    lower
+        .strip_prefix("the ")
+        .map(str::to_owned)
+        .unwrap_or(lower)
+}
+
+/// The artists of liked songs and saved albums, A to Z, each with how much of theirs is saved.
+fn library_artists(songs: &[SpotifyItem], albums: &[SpotifyItem]) -> Vec<SpotifyItem> {
+    let mut counts: std::collections::BTreeMap<String, (String, usize, usize)> = Default::default();
+    for song in songs.iter().filter(|s| !s.artist.is_empty()) {
+        counts
+            .entry(sort_name(&song.artist))
+            .or_insert((song.artist.clone(), 0, 0))
+            .1 += 1;
+    }
+    for album in albums.iter().filter(|a| !a.artist.is_empty()) {
+        counts
+            .entry(sort_name(&album.artist))
+            .or_insert((album.artist.clone(), 0, 0))
+            .2 += 1;
+    }
+    let plural = |n: usize, one: &str, many: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {many}")),
+    };
+    counts
+        .into_values()
+        .map(|(name, songs, albums)| SpotifyItem {
+            kind: reborn_core::spotify::SpotifyKind::Artist,
+            uri: format!("library:artist:{name}"),
+            extra: [
+                plural(albums, "album", "albums"),
+                plural(songs, "song", "songs"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · "),
+            artist: name.clone(),
+            name,
+            ..Default::default()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod library_tests {
+    use super::*;
+    use reborn_core::spotify::SpotifyKind;
+
+    fn item(kind: SpotifyKind, name: &str, artist: &str) -> SpotifyItem {
+        SpotifyItem {
+            kind,
+            name: name.into(),
+            artist: artist.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn artists_come_a_to_z_ignoring_the_with_what_is_saved() {
+        let songs = [
+            item(SpotifyKind::Track, "Edmonton", "Mac DeMarco"),
+            item(SpotifyKind::Track, "Chamber", "Mac DeMarco"),
+            item(SpotifyKind::Track, "Last Nite", "The Strokes"),
+            item(SpotifyKind::Track, "Odd", "Tyler, The Creator"),
+        ];
+        let albums = [item(SpotifyKind::Album, "Salad Days", "Mac DeMarco")];
+        let artists = library_artists(&songs, &albums);
+        let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["Mac DeMarco", "The Strokes", "Tyler, The Creator"]);
+        assert_eq!(artists[0].extra, "1 album · 2 songs");
+        assert!(artists
+            .iter()
+            .all(|a| a.id.is_empty() && a.kind == SpotifyKind::Artist));
     }
 }

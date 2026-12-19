@@ -580,6 +580,7 @@ impl Client {
     pub fn playing(&mut self) -> Result<Option<Playing>, Error> {
         let v = self.call("GET", "/me/player/currently-playing", None)?;
         Ok(track(&v["item"], None).map(|item| Playing {
+            uri: item.uri,
             title: item.name,
             artist: item.detail,
             album: item.extra,
@@ -594,6 +595,7 @@ impl Client {
 /// What Now Playing shows while Spotify plays.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Playing {
+    pub uri: String,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -604,6 +606,10 @@ pub struct Playing {
 }
 
 // ---------------------------------------------------------------- parsing
+
+fn first_artist(v: &Value) -> String {
+    v["artists"][0]["name"].as_str().unwrap_or("").to_owned()
+}
 
 fn artists(v: &Value) -> String {
     v["artists"]
@@ -663,6 +669,7 @@ pub fn track(v: &Value, album_name: Option<&str>) -> Option<SpotifyItem> {
     }
     let mut item = base(v, SpotifyKind::Track)?;
     item.detail = artists(v);
+    item.artist = first_artist(v);
     item.extra = album_name
         .map(str::to_owned)
         .or_else(|| v["album"]["name"].as_str().map(str::to_owned))
@@ -675,6 +682,7 @@ pub fn track(v: &Value, album_name: Option<&str>) -> Option<SpotifyItem> {
 pub fn album(v: &Value) -> Option<SpotifyItem> {
     let mut item = base(v, SpotifyKind::Album)?;
     item.detail = artists(v);
+    item.artist = first_artist(v);
     item.extra = match v["total_tracks"].as_u64() {
         Some(1) => "1 song".into(),
         Some(n) => format!("{n} songs"),

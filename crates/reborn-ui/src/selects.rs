@@ -260,8 +260,9 @@ impl Ui {
             "spotify_signout" => Effect::Spotify(SpotifyRequest::SignOut),
             "spotify_link" => Effect::Spotify(SpotifyRequest::LinkSpeaker),
             "spotify_playlists" => list(m, self, "Playlists", SpotifyRequest::Playlists),
-            "spotify_liked" => list(m, self, "Liked Songs", SpotifyRequest::Liked),
+            "spotify_liked" => list(m, self, "Songs", SpotifyRequest::Liked),
             "spotify_albums" => list(m, self, "Albums", SpotifyRequest::Albums),
+            "spotify_artists" => list(m, self, "Artists", SpotifyRequest::Artists),
             "spotify_more" => {
                 if self.spotify.more_loading {
                     return Effect::None;
@@ -319,6 +320,41 @@ impl Ui {
                     self.spotify.last_request = Some(SpotifyRequest::Artist(i));
                     Self::go(m, Screen::SpotifyArtist, &item.name);
                     return Effect::Spotify(SpotifyRequest::Artist(i));
+                }
+                if let Some(i) = index("spotify_lib_artist:") {
+                    let Some(who) = self.spotify.items.get(i).map(|a| a.artist.to_lowercase())
+                    else {
+                        return Effect::None;
+                    };
+                    let name = self.spotify.items[i].name.clone();
+                    let of =
+                        |x: &&reborn_core::spotify::SpotifyItem| x.artist.to_lowercase() == who;
+                    let mut albums: Vec<_> = self
+                        .spotify
+                        .library
+                        .iter()
+                        .filter(|x| !x.is_track())
+                        .filter(of)
+                        .cloned()
+                        .collect();
+                    albums.sort_by_key(|a| a.name.to_lowercase());
+                    let songs = self
+                        .spotify
+                        .library
+                        .iter()
+                        .filter(|x| x.is_track())
+                        .filter(of);
+                    self.spotify.artist = albums.into_iter().chain(songs.cloned()).collect();
+                    self.spotify.loading = false;
+                    self.spotify.error = None;
+                    Self::go(m, Screen::SpotifyArtist, &name);
+                    return Effect::None;
+                }
+                if let Some(i) =
+                    index("spotify_artist_song:").filter(|&i| i < self.spotify.artist.len())
+                {
+                    Self::go(m, Screen::NowPlaying, "");
+                    return Effect::Spotify(SpotifyRequest::PlayArtistSong(i));
                 }
                 if let Some(i) = index("spotify_artist_open:") {
                     let Some(item) = self.spotify.artist.get(i).cloned() else {

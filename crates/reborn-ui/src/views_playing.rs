@@ -11,7 +11,25 @@ use reborn_core::{platform::SdCard, AppModel, PlaybackState, RepeatMode, Track};
 use reborn_graphics::{Quad, Tex};
 
 /// "3 of 12": the song's place in the queue, when there is more than one song.
+#[cfg(test)]
 pub(crate) fn queue_place(m: &AppModel) -> Option<String> {
+    queue_place_in(None, m)
+}
+
+/// Spotify's place in what was played ("3 of 9") or none for its one-entry queue.
+pub(crate) fn spotify_place(ui: &Ui, m: &AppModel) -> Option<Option<(Option<usize>, usize)>> {
+    m.current()
+        .filter(|t| t.path.as_os_str() == reborn_core::spotify::SPOTIFY_URL)
+        .map(|_| ui.spotify.place)
+}
+
+pub(crate) fn queue_place_in(ui: Option<&Ui>, m: &AppModel) -> Option<String> {
+    if let Some(place) = ui.and_then(|ui| spotify_place(ui, m)) {
+        return match place {
+            Some((Some(at), total)) if total > 1 => Some(format!("{at} of {total}")),
+            _ => None,
+        };
+    }
     (m.queue.len() > 1 && m.queue_position < m.queue.len())
         .then(|| format!("{} of {}", m.queue_position + 1, m.queue.len()))
 }
@@ -148,7 +166,7 @@ pub fn now_playing(
             c.icon(Icon::HeartOn, x + 9., info_cy, 17., 0xFF5A7AFF);
         }
         // Where in the queue, as skins show it (Y2Reborn #188).
-        if let Some(place) = queue_place(m) {
+        if let Some(place) = queue_place_in(Some(ui), m) {
             c.text_right(
                 458.,
                 info_cy + Face::R13.mid_offset(),

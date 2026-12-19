@@ -25,6 +25,9 @@ pub struct SpotifyItem {
     pub name: String,
     /// Artists of a song or an album, owner of a playlist.
     pub detail: String,
+    /// A song's or an album's first artist (Artists in the library lists them by it).
+    #[serde(default)]
+    pub artist: String,
     /// A song's album; a list's number of songs as text.
     pub extra: String,
     /// The smallest picture's https address, empty without one.
@@ -78,6 +81,10 @@ pub enum SpotifyRequest {
     MoreSongs,
     /// The albums and singles of the artist at this index of the list.
     Artist(usize),
+    /// The artists of the library's liked songs and saved albums.
+    Artists,
+    /// Play the song at this index of the artist page, and the artist's songs after it.
+    PlayArtistSong(usize),
     /// Open the playlist or album at this index of the list (Playlists, Liked Songs, a search).
     Open(usize),
     /// Play the song at this index of the list, and its other songs after it.

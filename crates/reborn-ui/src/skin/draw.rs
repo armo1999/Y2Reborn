@@ -344,6 +344,15 @@ impl Scene<'_> {
                 .filter(|t| t.year > 0)
                 .map(|t| t.year.to_string())
                 .unwrap_or_default(),
+            Var::QueueIndex | Var::QueueLength
+                if crate::views_playing::spotify_place(self.ui, m).is_some() =>
+            {
+                match (crate::views_playing::spotify_place(self.ui, m).flatten(), v) {
+                    (Some((Some(at), _)), Var::QueueIndex) => at.to_string(),
+                    (Some((_, total)), Var::QueueLength) => total.to_string(),
+                    _ => "–".into(),
+                }
+            }
             Var::QueueIndex => t
                 .map(|_| (m.queue_position + 1).to_string())
                 .unwrap_or_default(),

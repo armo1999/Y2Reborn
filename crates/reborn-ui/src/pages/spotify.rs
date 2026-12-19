@@ -38,19 +38,13 @@ pub(super) fn spotify_menu(ui: &Ui) -> Page {
     if let Some(now) = &s.now {
         rows.push(row("Now Playing", "spotify_now", now.clone()));
     }
+    // The click-wheel players' Music menu: Playlists, Artists, Albums, Songs, then Search.
     rows.extend([
-        row(
-            "Search",
-            "spotify_search",
-            "Songs, artists, albums and playlists",
-        ),
-        row(
-            "Playlists",
-            "spotify_playlists",
-            "Yours and the ones you follow",
-        ),
-        row("Liked Songs", "spotify_liked", ""),
-        row("Albums", "spotify_albums", "The ones you've saved"),
+        row("Playlists", "spotify_playlists", "").with_kind(RowKind::Chevron),
+        row("Artists", "spotify_artists", "").with_kind(RowKind::Chevron),
+        row("Albums", "spotify_albums", "").with_kind(RowKind::Chevron),
+        row("Songs", "spotify_liked", "").with_kind(RowKind::Chevron),
+        row("Search", "spotify_search", "").with_kind(RowKind::Chevron),
         row("Sign Out", "spotify_signout", user.clone()),
     ]);
     Page::rows(rows)
@@ -83,6 +77,9 @@ pub(super) fn spotify_list(ui: &Ui) -> Page {
             Some(SpotifyRequest::Liked) => "Songs you like on Spotify show up here.",
             Some(SpotifyRequest::Playlists) => "Playlists you make or follow show up here.",
             Some(SpotifyRequest::Albums) => "Albums you save on Spotify show up here.",
+            Some(SpotifyRequest::Artists) => {
+                "Artists of the songs you like and the albums you save show up here."
+            }
             _ => "Try other words.",
         };
         return Page::hero("Nothing Here", body).with_rows(back());
@@ -95,6 +92,7 @@ pub(super) fn spotify_list(ui: &Ui) -> Page {
         .map(|(i, item)| {
             let key = match item.kind {
                 SpotifyKind::Track => format!("spotify_item:{i}"),
+                SpotifyKind::Artist if item.id.is_empty() => format!("spotify_lib_artist:{i}"),
                 SpotifyKind::Artist => format!("spotify_artist:{i}"),
                 _ => format!("spotify_open:{i}"),
             };
@@ -103,7 +101,12 @@ pub(super) fn spotify_list(ui: &Ui) -> Page {
             } else {
                 item.summary()
             };
-            row(&item.name, &key, detail)
+            let r = row(&item.name, &key, detail);
+            if item.is_track() {
+                r
+            } else {
+                r.with_kind(RowKind::Chevron)
+            }
         })
         .collect();
     if search && !s.no_more {
@@ -136,11 +139,20 @@ pub(super) fn spotify_artist(ui: &Ui) -> Page {
             .iter()
             .enumerate()
             .map(|(i, a)| {
-                row(
-                    &a.name,
-                    &format!("spotify_artist_open:{i}"),
-                    a.extra.clone(),
-                )
+                if a.is_track() {
+                    row(
+                        &a.name,
+                        &format!("spotify_artist_song:{i}"),
+                        a.extra.clone(),
+                    )
+                } else {
+                    row(
+                        &a.name,
+                        &format!("spotify_artist_open:{i}"),
+                        a.extra.clone(),
+                    )
+                    .with_kind(RowKind::Chevron)
+                }
             })
             .collect(),
     )
