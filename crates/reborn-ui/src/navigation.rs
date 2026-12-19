@@ -58,6 +58,8 @@ impl Ui {
                 | Screen::RemoteResults
                 | Screen::RemoteAlbum
                 | Screen::WikiResults
+                | Screen::LibriVoxResults
+                | Screen::LibriVoxBook
         )
     }
 

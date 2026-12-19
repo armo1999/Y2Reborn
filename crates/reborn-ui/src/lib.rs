@@ -39,6 +39,7 @@ mod drawing;
 pub mod gym;
 pub mod gym_data;
 mod gym_draw;
+pub mod librivox;
 mod navigation;
 pub mod portal;
 pub mod remote;
@@ -564,6 +565,7 @@ pub struct Ui {
     pub lastfm: LastFmView,
     pub spotify: SpotifyView,
     pub remote: remote::RemoteView,
+    pub librivox: librivox::LibriVoxView,
     pub snake: snake::Game,
     pub portal: portal::PortalView,
     pub gym: gym::Gym,
@@ -859,6 +861,7 @@ fn route(key: &str) -> Option<Screen> {
         "radio" => Screen::Radio,
         "spotify" => Screen::Spotify,
         "remote" => Screen::RemoteLibrary,
+        "librivox" => Screen::LibriVox,
         "snake" => Screen::Snake,
         "gym" => Screen::Gym,
         "wikipedia" => Screen::Wikipedia,

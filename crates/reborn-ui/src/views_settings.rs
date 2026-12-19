@@ -476,6 +476,9 @@ pub(crate) fn hero_mark(m: &AppModel) -> components::Mark {
         Screen::Wikipedia | Screen::WikiResults | Screen::WikiSections | Screen::WikiArticle => {
             Mark::Icon(Icon::Globe)
         }
+        Screen::LibriVox | Screen::LibriVoxResults | Screen::LibriVoxBook => {
+            Mark::Icon(Icon::Download)
+        }
         _ => Mark::Icon(Icon::Info),
     }
 }

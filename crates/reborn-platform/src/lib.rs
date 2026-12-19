@@ -11,6 +11,7 @@ pub mod input;
 pub mod jack;
 pub mod kernel_events;
 pub mod lastfm;
+pub mod librivox;
 mod native;
 pub mod playlists;
 pub mod portal;

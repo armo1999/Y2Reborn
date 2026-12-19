@@ -563,6 +563,10 @@ impl Ui {
             Self::back(m);
             return Effect::None;
         }
+        if key == crate::views_books::LIBRIVOX {
+            Self::go(m, Screen::LibriVox, "");
+            return Effect::None;
+        }
         if key.starts_with(crate::views_books::SERIES) {
             Self::go(m, Screen::Audiobooks, key);
             return Effect::None;
@@ -881,6 +885,9 @@ impl Ui {
             }
             Screen::Wikipedia | Screen::WikiResults | Screen::WikiSections => {
                 return self.wiki_select(m, key)
+            }
+            Screen::LibriVox | Screen::LibriVoxResults | Screen::LibriVoxBook => {
+                return self.librivox_select(m, key)
             }
             Screen::Radio | Screen::RadioStations | Screen::RadioCategories | Screen::RadioInfo => {
                 return self.radio_select(m, key)

@@ -1641,6 +1641,7 @@ impl MainLoop {
         rt.spotify_tick();
         rt.remote_tick();
         rt.wikipedia_tick();
+        rt.librivox_tick();
         rt.whats_new_tick();
         rt.lost_peer_tick();
         rt.scrobble_tick();

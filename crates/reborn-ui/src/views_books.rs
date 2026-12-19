@@ -197,6 +197,8 @@ const FINISHED: &str = "Finished";
 
 /// The prefix of a series' row key and of its page's filter.
 pub(crate) const SERIES: &str = "series:";
+/// The last row of Audiobooks: LibriVox, for free books to download.
+pub(crate) const LIBRIVOX: &str = "librivox";
 
 /// A series' row key and its page's filter: the key, then its name for the
 /// page's title.
@@ -288,7 +290,12 @@ pub(crate) fn book_rows(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Vec<Item> {
         }
     }
     rows.sort_by(|a, b| a.0.cmp(&b.0));
-    rows.into_iter().map(|(_, item)| item).collect()
+    let mut items: Vec<Item> = rows.into_iter().map(|(_, item)| item).collect();
+    // LibriVox ends the books (Home has its own LibriVox for an empty shelf).
+    if !items.is_empty() {
+        items.push(Item::new("LibriVox", LIBRIVOX).with_secondary("Free audiobooks to download"));
+    }
+    items
 }
 
 /// A book's page: Continue (or Play) and Start Over, then its chapters.

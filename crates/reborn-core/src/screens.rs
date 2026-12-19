@@ -101,6 +101,12 @@ pub enum Screen {
     RemoteResults,
     /// A Remote Library album's songs.
     RemoteAlbum,
+    /// LibriVox: search, Popular and New Releases of free audiobooks to download.
+    LibriVox,
+    /// A LibriVox search's or list's books.
+    LibriVoxResults,
+    /// A LibriVox book: its length, reader and chapters, and its download.
+    LibriVoxBook,
     /// The Snake game.
     Snake,
     /// Gym: workout templates and the workout being logged.

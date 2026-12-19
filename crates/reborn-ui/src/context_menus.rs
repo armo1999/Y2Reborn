@@ -618,6 +618,8 @@ impl Ui {
                     }
                     Purpose::RemoteSearch => self.remote_search(m, text),
                     Purpose::WikiSearch => self.wiki_search(m, text),
+                    Purpose::LibriVoxTitle => self.librivox_search(m, text, false),
+                    Purpose::LibriVoxAuthor => self.librivox_search(m, text, true),
                     Purpose::SpotifySearch => {
                         if text.chars().count() < 2 {
                             self.flash("Type at least two letters");

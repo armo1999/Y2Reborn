@@ -353,6 +353,7 @@ fn pinned_music_lists_stand_after_music_on_home() {
             "Radio",
             "Spotify",
             "Remote Library",
+            "LibriVox",
             "Snake",
             "Gym",
             "Wikipedia",
@@ -398,6 +399,7 @@ fn home_menu_switches_pin_and_unpin_from_library() {
             "home_show:radio",
             "home_show:spotify",
             "home_show:remote",
+            "home_show:librivox",
             "home_show:snake",
             "home_show:gym",
             "home_show:wikipedia",
@@ -465,6 +467,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "now_playing",
             "spotify",
             "remote",
+            "librivox",
             "snake",
             "gym",
             "wikipedia",
@@ -481,6 +484,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "albums",
             "spotify",
             "remote",
+            "librivox",
             "snake",
             "gym",
             "wikipedia",
@@ -502,6 +506,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "radio",
             "spotify",
             "remote",
+            "librivox",
             "snake",
             "gym",
             "wikipedia",
@@ -537,6 +542,7 @@ fn home_places_can_be_hidden_but_now_playing_and_settings_stay() {
             "radio",
             "spotify",
             "remote",
+            "librivox",
             "snake",
             "gym",
             "wikipedia",
@@ -578,7 +584,7 @@ fn back_to_home_after_a_home_menu_change_keeps_the_place_focused() {
     }
     assert_eq!(m.screen, Screen::Home);
     assert_eq!(home(&ui, &m)[m.navigation.focus], "settings");
-    assert_eq!(home(&ui, &m).len(), 12);
+    assert_eq!(home(&ui, &m).len(), 13);
 }
 
 /// The library plus "Momo", three 60-s parts in a Hörbücher folder.
@@ -766,7 +772,7 @@ fn the_book_list_is_kept_and_the_playing_book_follows_the_sound() {
     let book = books(&tracks).remove(0);
     let first = ui.rows(&m, &tracks);
     assert_eq!(ui.rows(&m, &tracks), first, "the same rows again");
-    assert_eq!(ui.row_count(&m, &tracks), 1);
+    assert_eq!(ui.row_count(&m, &tracks), 2, "the book, then LibriVox");
     // Playing part two: the row follows the position without a new library or progress.
     m.replace_queue(book.parts.iter().map(|&i| tracks[i].clone()).collect(), 1)
         .unwrap();
@@ -794,7 +800,7 @@ fn the_book_list_is_kept_and_the_playing_book_follows_the_sound() {
         "accelerated: {}",
         m.navigation.focus
     );
-    assert_eq!(ui.row_count(&m, &tracks), 41);
+    assert_eq!(ui.row_count(&m, &tracks), 42);
 }
 
 /// A book's page works out where the listener is once a frame and makes rows only for the
@@ -1187,6 +1193,7 @@ fn root_is_a_small_music_player_menu() {
             "Radio",
             "Spotify",
             "Remote Library",
+            "LibriVox",
             "Snake",
             "Gym",
             "Wikipedia",
@@ -4582,8 +4589,8 @@ fn home_rows_keep_their_places_when_another_is_chosen() {
 fn home_with_many_places_scrolls_and_its_marker_fits_its_row() {
     let ui = radios();
     let m = full_home();
-    assert_eq!(ui.rows(&m, &m.library.tracks).len(), 16);
-    for focus in 0..16 {
+    assert_eq!(ui.rows(&m, &m.library.tracks).len(), 17);
+    for focus in 0..17 {
         let mut m = m.clone();
         m.navigation.focus = focus;
         let quads = ui.draw(&m, &m.library.tracks, false);
@@ -4627,12 +4634,13 @@ fn home_with_many_places_scrolls_and_its_marker_fits_its_row() {
     let (text, veil) = below(&m);
     assert!(text > 0 && veil > 0, "{text} {veil}");
     let mut end = m.clone();
-    end.navigation.focus = 15;
+    end.navigation.focus = 16;
     assert_eq!(below(&end), (0, 0), "the last window has nothing below");
     let mut few = app(Screen::Home);
     few.settings.show_on_home("spotify", false);
     few.settings.show_on_home("snake", false);
     few.settings.show_on_home("remote", false);
+    few.settings.show_on_home("librivox", false);
     few.settings.show_on_home("gym", false);
     few.settings.show_on_home("wikipedia", false);
     assert!(ui.rows(&few, &few.library.tracks).len() <= 6);
@@ -8483,7 +8491,11 @@ fn a_series_is_one_row_that_opens_its_books_in_order() {
     let labels = |ui: &Ui, m: &AppModel| -> Vec<String> {
         ui.rows(m, &tracks).into_iter().map(|r| r.label).collect()
     };
-    assert_eq!(labels(&ui, &m), ["Die drei ???", "Momo"], "new: A to Z");
+    assert_eq!(
+        labels(&ui, &m),
+        ["Die drei ???", "Momo", "LibriVox"],
+        "new: A to Z"
+    );
     let series = ui.rows(&m, &tracks)[0].clone();
     assert_eq!(series.secondary, "3 books · Europa");
     // The series row has no hold menu.
@@ -8515,7 +8527,7 @@ fn a_series_is_one_row_that_opens_its_books_in_order() {
     ui.action(&mut m, &tracks, Action::Back);
     assert_eq!(
         labels(&ui, &m),
-        ["Die drei ???", "Momo"],
+        ["Die drei ???", "Momo", "LibriVox"],
         "back on Audiobooks"
     );
     // Momo started: books in progress come first.
@@ -8526,7 +8538,7 @@ fn a_series_is_one_row_that_opens_its_books_in_order() {
     let mut shelf = Shelf::default();
     shelf.record(&momo, &tracks, 0, 30_000, 1.0, 1);
     m.library.shelf = shelf;
-    assert_eq!(labels(&ui, &m), ["Momo", "Die drei ???"]);
+    assert_eq!(labels(&ui, &m), ["Momo", "Die drei ???", "LibriVox"]);
     // Customize > Browsing > Audiobook Series off: every book on its own.
     m.screen = Screen::Customize;
     m.navigation.filter = "browsing".into();
@@ -8543,7 +8555,8 @@ fn a_series_is_one_row_that_opens_its_books_in_order() {
             "Momo",
             "001 Der Phantomsee",
             "002 Der Super-Papagei",
-            "010 Der Fluch"
+            "010 Der Fluch",
+            "LibriVox"
         ]
     );
 }
@@ -9723,15 +9736,15 @@ fn home_menu_moves_a_place_and_home_follows_its_order() {
         m.navigation.modal.is_none(),
         "no menu: the place is carried"
     );
-    for _ in 0..15 {
+    for _ in 0..16 {
         ui.model_action(&mut m, Action::WheelClockwise(1));
     }
     assert_eq!(
-        keys(&ui, &m)[15],
+        keys(&ui, &m)[16],
         "home_show:music",
         "drawn at its new place"
     );
-    assert_eq!(m.navigation.focus, 15);
+    assert_eq!(m.navigation.focus, 16);
     let Effect::SetHomeOrder(order) = ui.model_action(&mut m, Action::Select) else {
         panic!("Select places it");
     };
@@ -9749,6 +9762,7 @@ fn home_menu_moves_a_place_and_home_follows_its_order() {
             "radio",
             "spotify",
             "remote",
+            "librivox",
             "snake",
             "gym",
             "wikipedia",

@@ -40,6 +40,10 @@ pub enum Purpose {
     RemoteSearch,
     /// Wikipedia: words to look for.
     WikiSearch,
+    /// LibriVox: the start of a book's title.
+    LibriVoxTitle,
+    /// LibriVox: an author's last name.
+    LibriVoxAuthor,
     LibrarySearch,
     /// A new playlist's name, or a playlist's new name.
     PlaylistNew,
@@ -74,6 +78,8 @@ impl Purpose {
             | Self::SpotifySearch
             | Self::RemoteSearch
             | Self::WikiSearch
+            | Self::LibriVoxTitle
+            | Self::LibriVoxAuthor
             | Self::LibrarySearch => 40,
             Self::PlaylistNew | Self::PlaylistRename => 60,
             Self::LastFmUser => 32,
@@ -106,6 +112,8 @@ impl Purpose {
             | Self::SpotifySearch
             | Self::RemoteSearch
             | Self::WikiSearch
+            | Self::LibriVoxTitle
+            | Self::LibriVoxAuthor
             | Self::LibrarySearch => "Search",
             Self::PlaylistNew => "Create",
             Self::PlaylistRename => "Rename",
@@ -128,6 +136,8 @@ impl Purpose {
             Self::SpotifySearch => "Spotify Search".into(),
             Self::RemoteSearch => "Remote Library Search".into(),
             Self::WikiSearch => "Wikipedia Search".into(),
+            Self::LibriVoxTitle => "Search Titles".into(),
+            Self::LibriVoxAuthor => "Search Authors".into(),
             Self::LibrarySearch => "Search".into(),
             Self::PlaylistNew => "New Playlist".into(),
             Self::PlaylistRename => "Rename Playlist".into(),
@@ -158,6 +168,8 @@ impl Purpose {
             Self::LibrarySearch => "Artist, album or song".into(),
             Self::RemoteSearch => "Album, artist or song".into(),
             Self::WikiSearch => "Article name or words".into(),
+            Self::LibriVoxTitle => "Start of the title".into(),
+            Self::LibriVoxAuthor => "Author's last name".into(),
             Self::PlaylistNew | Self::PlaylistRename => "Playlist name".into(),
             Self::LastFmUser => "Username".into(),
             Self::LastFmPassword { username } => format!("Password for “{username}”"),

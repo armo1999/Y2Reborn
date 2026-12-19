@@ -23,6 +23,7 @@ mod saver;
 pub use saver::{BatterySaver, SAVER_BRIGHTNESS, SAVER_PERCENT, SAVER_TIMEOUT_SECONDS};
 mod screens;
 pub use screens::Screen;
+pub mod librivox;
 pub mod remote_library;
 pub mod scrobble;
 mod sleep;
@@ -1619,6 +1620,7 @@ pub enum Effect {
     RemoteLibrary(remote_library::RemoteRequest),
     /// Wikipedia: a search or an article, fetched over Wi-Fi.
     Wikipedia(wikipedia::WikiRequest),
+    LibriVox(librivox::LibriVoxRequest),
     Playlist(Box<PlaylistRequest>),
     LastFm(LastFmRequest),
     SetScrobbleLog(bool),
