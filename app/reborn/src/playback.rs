@@ -263,6 +263,8 @@ pub struct Playback {
     /// A wheel click for the sink thread (#67), and the wired sink it may open (#77).
     click: Arc<AtomicBool>,
     click_spec: Arc<Mutex<Option<SinkSpec>>>,
+    /// A game's sound to play in place of the next click (0: the click itself).
+    click_sound: Arc<AtomicU8>,
     upcoming: Arc<Mutex<Option<Upcoming>>>,
     cancel: Option<Cancel>,
     pending_start: Option<PendingStart>,
@@ -337,6 +339,8 @@ impl Playback {
         let sink_click = click.clone();
         let click_spec = Arc::new(Mutex::new(None));
         let sink_click_spec = click_spec.clone();
+        let click_sound = Arc::new(AtomicU8::new(0));
+        let sink_click_sound = click_sound.clone();
         let upcoming = Arc::new(Mutex::new(None::<Upcoming>));
         let decode_upcoming = upcoming.clone();
         let state = Arc::new(Mutex::new(json!({
@@ -393,6 +397,7 @@ impl Playback {
             sink_hold,
             sink_click,
             sink_click_spec,
+            sink_click_sound,
             audio_state,
             meter,
             factory,
@@ -414,6 +419,7 @@ impl Playback {
             hold,
             click,
             click_spec,
+            click_sound,
             upcoming,
             cancel: None,
             pending_start: None,
@@ -565,7 +571,13 @@ impl Playback {
     }
     /// One wheel click (#67, #77): in the paused stream, or with `spec` in a wired sink the sink
     /// thread keeps or opens for it. The first click of a run wakes the idle thread.
+    #[cfg(test)]
     pub(crate) fn click(&self, spec: Option<SinkSpec>) {
+        self.sound(spec, 0);
+    }
+    /// A game's sound (`click::tone`'s number) where a click would play, in its place.
+    pub(crate) fn sound(&self, spec: Option<SinkSpec>, sound: u8) {
+        self.click_sound.store(sound, Ordering::Release);
         if let Ok(mut wanted) = self.click_spec.lock() {
             *wanted = spec;
         }

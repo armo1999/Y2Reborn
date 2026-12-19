@@ -18,6 +18,8 @@ pub(super) struct SinkWorker {
     /// A wheel click was asked for (#67), and the wired sink it may open (#77).
     pub(super) sink_click: Arc<AtomicBool>,
     pub(super) sink_click_spec: Arc<Mutex<Option<SinkSpec>>>,
+    /// The game sound the next click plays (0: the click).
+    pub(super) sink_click_sound: Arc<AtomicU8>,
     pub(super) audio_state: Arc<Mutex<serde_json::Value>>,
     pub(super) meter: crate::meter::Meter,
     pub(super) factory: SinkFactory,
@@ -586,7 +588,8 @@ impl SinkWorker {
                 self.sink_click.store(true, Ordering::Relaxed);
                 return;
             }
-            st.click.start(st.rate);
+            st.click
+                .start(st.rate, self.sink_click_sound.swap(0, Ordering::AcqRel));
             st.clicking = Some(Instant::now());
         }
         let Some(since) = st.clicking else { return };
@@ -626,7 +629,8 @@ impl SinkWorker {
             };
             let now = Instant::now();
             k.until = k.until.max(now + CLICK_KEEP);
-            st.click.start(k.spec.rate);
+            st.click
+                .start(k.spec.rate, self.sink_click_sound.swap(0, Ordering::AcqRel));
             st.clicking = Some(now);
         }
         let Some(since) = st.clicking else { return };

@@ -77,6 +77,7 @@ fn native_screen(
         Screen::Lyrics => crate::lyrics::draw(c, ui, m),
         Screen::Snake => crate::snake::draw(c, ui),
         Screen::Mithras => crate::mithras::draw(c, ui),
+        Screen::Shardfall => crate::shardfall::draw(c, ui),
         Screen::Gym => crate::gym_draw::draw(c, ui),
         Screen::WhatsNew => crate::whats_new::draw(c, ui),
         Screen::WikiArticle => crate::wikipedia::draw(c, ui),
@@ -172,6 +173,7 @@ fn layout_keys(ui: &Ui, m: &AppModel, page: Option<&Page>, empty: bool) -> &'sta
         | Screen::WhatsNew
         | Screen::Snake
         | Screen::Mithras
+        | Screen::Shardfall
         | Screen::Gym
         | Screen::WikiArticle => &[],
         Screen::NowPlaying if m.current().is_some() => &["now_playing"],
@@ -874,6 +876,7 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::Games => "Games".into(),
         Screen::Snake => "Snake".into(),
         Screen::Mithras => "Tears of Mithras".into(),
+        Screen::Shardfall => "Shardfall".into(),
         Screen::RemoteLibrary => "Remote Library".into(),
         Screen::RemoteResults | Screen::RemoteAlbum if !filter.is_empty() => filter.to_owned(),
         Screen::RemoteResults | Screen::RemoteAlbum => "Remote Library".into(),

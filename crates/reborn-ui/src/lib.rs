@@ -51,6 +51,7 @@ mod search;
 mod search_flow;
 mod selects;
 mod settings_help;
+pub mod shardfall;
 pub mod skin;
 pub mod snake;
 mod spotify_menu;
@@ -569,6 +570,7 @@ pub struct Ui {
     pub librivox: librivox::LibriVoxView,
     pub snake: snake::Game,
     pub mithras: mithras::Mithras,
+    pub shardfall: shardfall::Shardfall,
     pub portal: portal::PortalView,
     pub gym: gym::Gym,
     pub wiki: wikipedia::WikiView,
@@ -867,6 +869,7 @@ fn route(key: &str) -> Option<Screen> {
         "games" => Screen::Games,
         "snake" => Screen::Snake,
         "mithras" => Screen::Mithras,
+        "shardfall" => Screen::Shardfall,
         "gym" => Screen::Gym,
         "wikipedia" => Screen::Wikipedia,
         "lastfm" => Screen::LastFm,

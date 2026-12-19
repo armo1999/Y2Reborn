@@ -22,6 +22,7 @@ mod portal;
 mod remote_library;
 mod runtime;
 mod scrobbling;
+mod shardfall;
 mod share;
 mod skins;
 mod sleep_timer;

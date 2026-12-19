@@ -2062,6 +2062,124 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         ui.mithras.tick(std::time::Instant::now());
     });
+    // Shardfall: a Journey a few levels in, settled, a Flare and a Prism on the board.
+    let shards = |ui: &mut Ui, mode: reborn_ui::shardfall::board::Mode| {
+        use reborn_ui::shardfall::board::{Phase, Power, Shard};
+        ui.shardfall.seed = 4242;
+        ui.shardfall.records = reborn_ui::shardfall::Records::parse(
+            r#"{"journey":[{"points":48210,"level":9},{"points":31560,"level":7},{"points":12840,"level":4}],
+                "rush":[{"points":9870},{"points":7420}],"sound":true}"#,
+        );
+        ui.shardfall.start(mode);
+        let Some(b) = ui.shardfall.board.as_mut() else {
+            return;
+        };
+        for _ in 0..200 {
+            b.step();
+            if b.phase == Phase::Still {
+                break;
+            }
+        }
+        b.sparks.clear();
+        b.popups.clear();
+        b.cells[2][5] = Some(Shard {
+            power: Power::Flare,
+            ..Shard::new(4)
+        });
+        b.cells[6][1] = Some(Shard {
+            power: Power::Prism,
+            ..Shard::new(0)
+        });
+        b.score = 23_450;
+        b.level = 5;
+        b.progress = 1_180;
+        b.shattered = 412;
+        b.best_chain = 4;
+        b.time_left = 47 * reborn_ui::shardfall::board::RATE;
+    };
+    case!("99-shardfall-title", at(Screen::Shardfall, ""), |ui, _| {
+        ui.shardfall.seed = 4242;
+        ui.shardfall.records = reborn_ui::shardfall::Records::parse(
+            r#"{"journey":[{"points":48210,"level":9}],"rush":[{"points":9870}],"sound":true}"#,
+        );
+        ui.shardfall.focus = 0;
+    });
+    case!(
+        "99b-shardfall-journey",
+        at(Screen::Shardfall, ""),
+        move |ui, _| {
+            shards(ui, reborn_ui::shardfall::board::Mode::Journey);
+            if let Some(b) = ui.shardfall.board.as_mut() {
+                b.cursor = (4, 3);
+            }
+        }
+    );
+    case!(
+        "99c-shardfall-trade",
+        at(Screen::Shardfall, ""),
+        move |ui, _| {
+            shards(ui, reborn_ui::shardfall::board::Mode::Journey);
+            if let Some(b) = ui.shardfall.board.as_mut() {
+                b.cursor = (3, 4);
+                b.pick();
+                b.turn_aim(1);
+            }
+        }
+    );
+    case!(
+        "99d-shardfall-cascade",
+        at(Screen::Shardfall, ""),
+        move |ui, _| {
+            use reborn_ui::shardfall::board::{find_move, Phase};
+            shards(ui, reborn_ui::shardfall::board::Mode::Journey);
+            if let Some(b) = ui.shardfall.board.as_mut() {
+                if let Some((a, t)) = find_move(&b.cells) {
+                    b.cursor = a;
+                    b.pick();
+                    let dir = if t.0 > a.0 { 1 } else { 0 };
+                    b.aim_at(dir);
+                    b.trade();
+                    for _ in 0..40 {
+                        b.step();
+                        if matches!(b.phase, Phase::Clear { step } if step >= 6) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    );
+    case!(
+        "99e-shardfall-rush",
+        at(Screen::Shardfall, ""),
+        move |ui, _| {
+            shards(ui, reborn_ui::shardfall::board::Mode::Rush);
+            if let Some(b) = ui.shardfall.board.as_mut() {
+                b.show_hint();
+            }
+        }
+    );
+    case!(
+        "99f-shardfall-over",
+        at(Screen::Shardfall, ""),
+        move |ui, _| {
+            shards(ui, reborn_ui::shardfall::board::Mode::Journey);
+            if let Some(b) = ui.shardfall.board.as_mut() {
+                b.score = 31_980;
+                b.over = true;
+            }
+            ui.shardfall.tick(std::time::Instant::now());
+        }
+    );
+    case!(
+        "99g-shardfall-scores",
+        at(Screen::Shardfall, ""),
+        move |ui, _| {
+            shards(ui, reborn_ui::shardfall::board::Mode::Journey);
+            ui.shardfall.board = None;
+            ui.shardfall.scores = true;
+        }
+    );
     let gym_files = |ui: &mut Ui| {
         let templates = reborn_ui::gym_data::parse_templates(
             "[Push]\nIncline Bench Press (Barbell) x3\nChest Dip (Assisted) x3 lbs\nCable Fly x3\n\
@@ -2959,6 +3077,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             fs::write(
                 output.join(format!("{name}.video.rgba")),
                 &ui.mithras.picture,
+            )?;
+        }
+        if m.screen == Screen::Shardfall {
+            ui.shardfall.paint();
+            fs::write(
+                output.join(format!("{name}.video.rgba")),
+                &ui.shardfall.picture,
             )?;
         }
         if name == "04-home-playing" {

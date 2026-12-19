@@ -45,7 +45,8 @@ impl Ui {
                     || (screen == Screen::Search && section(&filter) != section(&here.1));
                 // Cover Flow's cover flight is its own transition.
                 // Gym draws as little as it can: it neither slides in nor out.
-                let still = |s: Screen| s == Screen::Gym || s == Screen::Mithras;
+                let still =
+                    |s: Screen| s == Screen::Gym || s == Screen::Mithras || s == Screen::Shardfall;
                 let still = still(screen) || still(here.0);
                 if moved
                     && !still

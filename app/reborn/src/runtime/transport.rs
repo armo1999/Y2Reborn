@@ -532,6 +532,10 @@ impl Runtime {
     /// output the jack calls for, else in a headphone or speaker sink the sink thread keeps (or
     /// opens) for clicks. Bluetooth never clicks; neither does an empty jack with the speaker off.
     pub(crate) fn wheel_click(&mut self) {
+        self.game_sound(0);
+    }
+    /// A game's sound (Shardfall's), where and as a wheel click would play; 0 is the click.
+    pub(crate) fn game_sound(&mut self, sound: u8) {
         let speaker = self.speaker_route();
         if !matches!(self.model.output, AudioOutput::Wired)
             || !(speaker || self.headphones == Some(true))
@@ -544,9 +548,9 @@ impl Runtime {
         }
         self.playback.set_volume(self.sink_volume());
         if self.playback.is_held() {
-            self.playback.click(None);
+            self.playback.sound(None, sound);
         } else if let Some(spec) = self.click_spec(speaker) {
-            self.playback.click(Some(spec));
+            self.playback.sound(Some(spec), sound);
         }
     }
     /// The wired sink a click opens: planned once (a probe of the headphone output, as a start

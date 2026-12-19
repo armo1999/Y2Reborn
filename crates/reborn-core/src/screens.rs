@@ -107,12 +107,14 @@ pub enum Screen {
     LibriVoxResults,
     /// A LibriVox book: its length, reader and chapters, and its download.
     LibriVoxBook,
-    /// Games: Snake and Tears of Mithras.
+    /// Games: Snake, Tears of Mithras and Shardfall.
     Games,
     /// The Snake game.
     Snake,
     /// Tears of Mithras, the tower defence game.
     Mithras,
+    /// Shardfall, the match-three game.
+    Shardfall,
     /// Gym: workout templates and the workout being logged.
     Gym,
     /// Wikipedia: Search, Random Article and the article being read.

@@ -283,7 +283,7 @@ fn games_on_home_holds_snake_and_tears_of_mithras() {
         .into_iter()
         .map(|r| r.label)
         .collect();
-    assert_eq!(rows, ["Snake", "Tears of Mithras"]);
+    assert_eq!(rows, ["Snake", "Tears of Mithras", "Shardfall"]);
     m.navigation.focus = 1;
     ui.action(&mut m, &[], Action::Select);
     assert_eq!(m.screen, Screen::Mithras);

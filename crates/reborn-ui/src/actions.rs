@@ -34,6 +34,7 @@ impl Ui {
             .or_else(|| self.whats_new_action(m, action))
             .or_else(|| self.snake_action(m, action))
             .or_else(|| self.mithras_action(m, action))
+            .or_else(|| self.shardfall_action(m, action))
             .or_else(|| self.gym_action(m, action))
             .or_else(|| self.wiki_action(m, action))
             .unwrap_or_else(|| self.action_inner(m, tracks, action));

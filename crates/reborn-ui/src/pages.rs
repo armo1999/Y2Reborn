@@ -221,6 +221,7 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::Games => Page::rows(vec![
             row("Snake", "snake", "").with_kind(RowKind::Chevron),
             row("Tears of Mithras", "mithras", "").with_kind(RowKind::Chevron),
+            row("Shardfall", "shardfall", "").with_kind(RowKind::Chevron),
         ]),
         Screen::Spotify => spotify::spotify_menu(ui),
         Screen::SpotifyList => spotify::spotify_list(ui),
