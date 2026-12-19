@@ -1899,6 +1899,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.gym.view = reborn_ui::gym::View::Edit(0);
         ui.gym.focus = 2;
     });
+    case!("93f-gym-add-groups", at(Screen::Gym, ""), move |ui, _| {
+        gym_files(ui);
+        ui.gym.view = reborn_ui::gym::View::Group(0);
+        ui.gym.focus = 1;
+    });
+    case!("93g-gym-add-pick", at(Screen::Gym, ""), move |ui, _| {
+        gym_files(ui);
+        ui.gym.view = reborn_ui::gym::View::Pick(0, 4);
+        ui.gym.focus = 2;
+    });
     case!("61-radio-no-wifi", at(Screen::Radio, ""), |ui, _| ui
         .radio
         .online =

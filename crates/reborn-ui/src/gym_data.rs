@@ -24,6 +24,106 @@ pub const TEMPLATES_HELP: &str = "\
 #   Chest Press Machine x4 lbs
 ";
 
+/// Ready-made exercises to pick from, by muscle group: (group, exercises). Names follow the
+/// usual gym-app wording, with the equipment in brackets where it matters.
+pub const BANK: [(&str, &[&str]); 6] = [
+    (
+        "Chest",
+        &[
+            "Bench Press (Barbell)",
+            "Incline Bench Press (Barbell)",
+            "Decline Bench Press (Barbell)",
+            "Bench Press (Dumbbell)",
+            "Incline Bench Press (Dumbbell)",
+            "Chest Press (Machine)",
+            "Cable Fly",
+            "Pec Deck",
+            "Push-Up",
+            "Chest Dip",
+            "Chest Dip (Assisted)",
+        ],
+    ),
+    (
+        "Back",
+        &[
+            "Deadlift (Barbell)",
+            "Bent Over Row (Barbell)",
+            "One-Arm Row (Dumbbell)",
+            "Seated Cable Row",
+            "Lat Pulldown",
+            "Pull-Up",
+            "Pull-Up (Assisted)",
+            "Chin-Up",
+            "T-Bar Row",
+            "Back Extension",
+            "Face Pull",
+        ],
+    ),
+    (
+        "Shoulders",
+        &[
+            "Overhead Press (Barbell)",
+            "Shoulder Press (Dumbbell)",
+            "Shoulder Press (Machine)",
+            "Lateral Raise (Dumbbell)",
+            "Lateral Raise (Cable)",
+            "Front Raise",
+            "Rear Delt Fly",
+            "Upright Row",
+            "Shrug (Barbell)",
+            "Shrug (Dumbbell)",
+        ],
+    ),
+    (
+        "Arms",
+        &[
+            "Bicep Curl (Barbell)",
+            "Bicep Curl (Dumbbell)",
+            "Hammer Curl",
+            "Preacher Curl",
+            "Bicep Curl (Cable)",
+            "Triceps Pushdown",
+            "Skull Crusher",
+            "Overhead Triceps Extension",
+            "Close-Grip Bench Press",
+            "Triceps Dip",
+        ],
+    ),
+    (
+        "Legs",
+        &[
+            "Squat (Barbell)",
+            "Front Squat",
+            "Leg Press",
+            "Hack Squat",
+            "Romanian Deadlift",
+            "Leg Extension",
+            "Seated Leg Curl",
+            "Lying Leg Curl",
+            "Lunge (Dumbbell)",
+            "Bulgarian Split Squat",
+            "Hip Thrust",
+            "Standing Calf Raise",
+            "Seated Calf Raise",
+            "Hip Abduction",
+            "Hip Adduction",
+        ],
+    ),
+    (
+        "Core",
+        &[
+            "Crunch",
+            "Cable Crunch",
+            "Hanging Leg Raise",
+            "Plank",
+            "Russian Twist",
+            "Ab Wheel",
+        ],
+    ),
+];
+/// The extra group after the bank: exercises already in a workout or in the log.
+pub const OWN_GROUP: &str = "Your Exercises";
+
 /// The unit an exercise's weights are entered and shown in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Unit {
@@ -128,6 +228,8 @@ pub struct History {
     last: HashMap<String, (String, Vec<SetLog>)>,
     /// Per workout (lower case): the date it was last done.
     done: HashMap<String, String>,
+    /// Each exercise as last spelled in the log, by lower case.
+    names: HashMap<String, String>,
 }
 
 impl History {
@@ -136,6 +238,10 @@ impl History {
         self.last
             .get(&exercise.trim().to_lowercase())
             .map_or(&[], |(_, sets)| sets.as_slice())
+    }
+    /// The exercises in the log, as spelled there.
+    pub fn exercise_names(&self) -> impl Iterator<Item = &str> {
+        self.names.values().map(String::as_str)
     }
     /// The date (YYYY-MM-DD) the workout was last done.
     pub fn last_done(&self, workout: &str) -> Option<&str> {
@@ -153,6 +259,8 @@ impl History {
             *entry = (session.to_owned(), vec![]);
         }
         entry.1.push(set);
+        self.names
+            .insert(exercise.trim().to_lowercase(), exercise.trim().to_owned());
         self.done
             .insert(workout.trim().to_lowercase(), date.to_owned());
     }

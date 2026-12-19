@@ -62,6 +62,10 @@ pub enum View {
     Templates,
     Edit(usize),
     Exercise(usize, usize),
+    /// Add Exercise: the muscle groups of the bank, for workout n.
+    Group(usize),
+    /// The exercises of group g (see `Gym::pick_groups`) to add to workout n.
+    Pick(usize, usize),
     Workout,
 }
 
@@ -240,7 +244,8 @@ impl Gym {
     pub fn set_files(&mut self, templates: Vec<Template>, history: History) {
         self.templates = templates;
         self.history = history;
-        if let View::Edit(t) | View::Exercise(t, _) = self.view {
+        if let View::Edit(t) | View::Exercise(t, _) | View::Group(t) | View::Pick(t, _) = self.view
+        {
             if t >= self.templates.len() {
                 self.view = View::Templates;
                 self.focus = 0;
@@ -266,8 +271,63 @@ impl Gym {
             View::Edit(t) => self.templates.get(t).map_or(0, |t| t.exercises.len()) + 3,
             // Name, Sets, Unit, Move Up, Move Down, Remove.
             View::Exercise(..) => 6,
+            // The groups with something to add, then Type a name.
+            View::Group(t) => self.pick_groups(t).len() + 1,
+            View::Pick(t, g) => self.pick_items(t, g).len(),
             View::Workout => self.workout.as_ref().map_or(0, |w| w.rows().len()),
         }
+    }
+    /// The bank's exercises of group `g` that workout `t` does not have yet; the last group
+    /// (`BANK.len()`) is the player's own: exercises in the log or other workouts that the bank
+    /// lacks.
+    pub fn pick_items(&self, t: usize, g: usize) -> Vec<String> {
+        let Some(template) = self.templates.get(t) else {
+            return vec![];
+        };
+        let has = |name: &str| {
+            template
+                .exercises
+                .iter()
+                .any(|e| e.name.eq_ignore_ascii_case(name))
+        };
+        let banked = |name: &str| {
+            gym_data::BANK
+                .iter()
+                .any(|(_, list)| list.iter().any(|b| b.eq_ignore_ascii_case(name)))
+        };
+        if let Some((_, list)) = gym_data::BANK.get(g) {
+            return list
+                .iter()
+                .filter(|n| !has(n))
+                .map(|n| (*n).to_owned())
+                .collect();
+        }
+        let mut own: Vec<String> = self
+            .history
+            .exercise_names()
+            .chain(
+                self.templates
+                    .iter()
+                    .flat_map(|t| t.exercises.iter().map(|e| e.name.as_str())),
+            )
+            .filter(|n| !has(n) && !banked(n))
+            .map(str::to_owned)
+            .collect();
+        own.sort_by_key(|n| n.to_lowercase());
+        own.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        own
+    }
+    /// The groups with something to add: (group index, name, how many).
+    pub fn pick_groups(&self, t: usize) -> Vec<(usize, &'static str, usize)> {
+        (0..=gym_data::BANK.len())
+            .filter_map(|g| {
+                let name = gym_data::BANK
+                    .get(g)
+                    .map_or(gym_data::OWN_GROUP, |(n, _)| n);
+                let count = self.pick_items(t, g).len();
+                (count > 0).then_some((g, name, count))
+            })
+            .collect()
     }
     fn go(&mut self, view: View, focus: usize) {
         self.view = view;
@@ -369,8 +429,9 @@ impl Gym {
                             sets: DEFAULT_SETS,
                             unit,
                         });
-                        // Stay on Add Exercise for the next one.
-                        self.focus = template.exercises.len() + 1;
+                        // Back on the workout's page, on Add Exercise.
+                        let focus = template.exercises.len() + 1;
+                        self.go(View::Edit(t), focus);
                     }
                 }
             }
@@ -594,9 +655,7 @@ impl Ui {
                         self.keyboard = Some(Keyboard::new(Purpose::GymWorkout(Some(t)), name));
                     }
                     f if f <= count => gym.go(View::Exercise(t, f - 1), 0),
-                    f if f == count + 1 => {
-                        self.keyboard = Some(Keyboard::new(Purpose::GymExercise(t, None), ""));
-                    }
+                    f if f == count + 1 => gym.go(View::Group(t), 0),
                     _ if !gym.armed => gym.armed = true,
                     _ => {
                         gym.templates.remove(t);
@@ -608,6 +667,42 @@ impl Ui {
                 }
             }
             (View::Edit(t), Action::Back) => gym.go(View::Templates, t),
+            (View::Group(t), Action::Select) => {
+                let groups = gym.pick_groups(t);
+                match groups.get(focus) {
+                    Some(&(g, ..)) => gym.go(View::Pick(t, g), 0),
+                    None => {
+                        self.keyboard = Some(Keyboard::new(Purpose::GymExercise(t, None), ""));
+                    }
+                }
+            }
+            (View::Group(t), Action::Back) => {
+                let add = gym.templates.get(t).map_or(0, |t| t.exercises.len()) + 1;
+                gym.go(View::Edit(t), add);
+            }
+            (View::Pick(t, g), Action::Select) => {
+                let name = gym.pick_items(t, g).get(focus)?.clone();
+                let template = gym.templates.get_mut(t)?;
+                // A new exercise takes the unit of the one above it.
+                let unit = template.exercises.last().map_or(Unit::Kg, |e| e.unit);
+                template.exercises.push(Exercise {
+                    name: name.clone(),
+                    sets: DEFAULT_SETS,
+                    unit,
+                });
+                gym.save_templates();
+                if gym.pick_items(t, g).is_empty() {
+                    let row = gym.pick_groups(t).len();
+                    gym.go(View::Group(t), row.saturating_sub(1));
+                } else {
+                    gym.focus = focus.min(gym.row_count() - 1);
+                }
+                self.flash(format!("Added {name}"));
+            }
+            (View::Pick(t, g), Action::Back) => {
+                let row = gym.pick_groups(t).iter().position(|&(i, ..)| i == g);
+                gym.go(View::Group(t), row.unwrap_or(0));
+            }
             (View::Exercise(t, e), Action::Select) => {
                 let exercises = &mut gym.templates.get_mut(t)?.exercises;
                 let name = exercises.get(e)?.name.clone();

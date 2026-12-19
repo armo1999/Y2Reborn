@@ -53,6 +53,12 @@ pub(crate) fn draw(c: &mut Canvas, ui: &Ui) {
             .get(t)
             .and_then(|t| t.exercises.get(e))
             .map_or_else(|| "Gym".into(), |e| e.name.clone()),
+        View::Group(_) => "Add Exercise".to_owned(),
+        View::Pick(t, g) => gym
+            .pick_groups(t)
+            .iter()
+            .find(|&&(i, ..)| i == g)
+            .map_or_else(|| "Add Exercise".into(), |&(_, name, _)| name.to_owned()),
         View::Workout => gym
             .workout
             .as_ref()
@@ -203,6 +209,20 @@ fn plan(c: &mut Canvas, ui: &Ui, view: View) {
                 },
             ]
         }
+        View::Group(t) => {
+            let mut lines: Vec<Line> = gym
+                .pick_groups(t)
+                .into_iter()
+                .map(|(_, name, count)| line(name, count.to_string(), color::TEXT))
+                .collect();
+            lines.push(line("Type a name…", "", color::MUTED));
+            lines
+        }
+        View::Pick(t, g) => gym
+            .pick_items(t, g)
+            .into_iter()
+            .map(|name| line(name, "", color::TEXT))
+            .collect(),
         View::Workout => return,
     };
     let bottom = if hint.is_empty() {

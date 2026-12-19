@@ -210,12 +210,22 @@ fn workouts_are_made_and_changed_on_the_player() {
     assert!(ui.gym.typed(&k.purpose.clone(), "Legs".into()).is_ok());
     ui.keyboard = None;
     assert_eq!((ui.gym.view, ui.gym.focus), (View::Edit(0), 1));
-    press(&mut ui, &mut m, Action::Select); // Add Exercise
+    press(&mut ui, &mut m, Action::Select); // Add Exercise: the bank's groups
+    assert_eq!(ui.gym.view, View::Group(0));
+    // The last row types a name.
+    ui.gym.focus = ui.gym.row_count() - 1;
+    press(&mut ui, &mut m, Action::Select);
     let purpose = ui.keyboard.take().unwrap().purpose;
     assert_eq!(purpose, keyboard::Purpose::GymExercise(0, None));
     ui.gym.typed(&purpose, "Squat".into()).unwrap();
+    assert_eq!(
+        (ui.gym.view, ui.gym.focus),
+        (View::Edit(0), 2),
+        "on Add Exercise"
+    );
+    ui.gym.view = View::Group(0);
     ui.gym.typed(&purpose, "Leg Press".into()).unwrap();
-    assert_eq!(ui.gym.focus, 3, "still on Add Exercise");
+    assert_eq!((ui.gym.view, ui.gym.focus), (View::Edit(0), 3));
     assert_eq!(ui.gym.typed(&purpose, String::new()), Err("Type a name"));
     // Leg Press: in lbs, up above Squat, then four sets.
     ui.gym.focus = 2;
@@ -271,7 +281,13 @@ fn workouts_are_made_and_changed_on_the_player() {
 fn every_page_draws() {
     let mut ui = gym_ui();
     let m = model();
-    for view in [View::Templates, View::Edit(0), View::Exercise(0, 1)] {
+    for view in [
+        View::Templates,
+        View::Edit(0),
+        View::Exercise(0, 1),
+        View::Group(0),
+        View::Pick(0, 0),
+    ] {
         ui.gym.view = view;
         for focus in 0..ui.gym.row_count() {
             ui.gym.focus = focus;
@@ -370,4 +386,69 @@ fn a_held_select_types_the_weight_or_reps() {
         12
     );
     assert!(matches!(ui.gym.outbox.last(), Some(Save::Draft(Some(_)))));
+}
+
+#[test]
+fn exercises_are_picked_from_the_bank_by_group() {
+    let mut ui = gym_ui();
+    let mut m = model();
+    // Push already has Bench and Dip; the log has a Cable Curl that the bank lacks.
+    let log = format!(
+        "{}\n2026-12-01,10:00,Arms,Zottman Curl,1,10,8\n",
+        gym_data::CSV_HEADER
+    );
+    let mut history = History::default();
+    history.add_rows(&log);
+    ui.gym.set_files(vec![push()], history);
+    press(&mut ui, &mut m, Action::ContextMenu); // edit Push
+    ui.gym.focus = 3; // Add Exercise
+    press(&mut ui, &mut m, Action::Select);
+    assert_eq!(ui.gym.view, View::Group(0));
+    let groups = ui.gym.pick_groups(0);
+    assert_eq!(
+        groups.iter().map(|g| g.1).collect::<Vec<_>>(),
+        [
+            "Chest",
+            "Back",
+            "Shoulders",
+            "Arms",
+            "Legs",
+            "Core",
+            "Your Exercises"
+        ]
+    );
+    assert_eq!(ui.gym.row_count(), 8, "the groups and Type a name");
+    // Chest: pick the second exercise; it leaves the list.
+    press(&mut ui, &mut m, Action::Select);
+    assert_eq!(ui.gym.view, View::Pick(0, 0));
+    let before = ui.gym.pick_items(0, 0);
+    ui.gym.focus = 1;
+    press(&mut ui, &mut m, Action::Select);
+    let added = &ui.gym.templates[0].exercises[2];
+    assert_eq!(added.name, before[1]);
+    assert_eq!((added.sets, added.unit), (3, Unit::Kg));
+    assert_eq!(ui.gym.view, View::Pick(0, 0), "stays to pick more");
+    assert!(!ui.gym.pick_items(0, 0).contains(&added.name));
+    assert!(matches!(ui.gym.outbox.last(), Some(Save::Templates(t)) if t.contains(&added.name)));
+    // Back to the groups, on Chest, then your own exercises.
+    press(&mut ui, &mut m, Action::Back);
+    assert_eq!((ui.gym.view, ui.gym.focus), (View::Group(0), 0));
+    assert_eq!(ui.gym.pick_items(0, 6), ["Zottman Curl"]);
+    // Back again to the workout, on Add Exercise.
+    press(&mut ui, &mut m, Action::Back);
+    assert_eq!((ui.gym.view, ui.gym.focus), (View::Edit(0), 4));
+}
+
+#[test]
+fn bank_names_are_unique_and_short_enough_to_fit() {
+    let mut seen = std::collections::HashSet::new();
+    for (_, list) in gym_data::BANK {
+        for name in list {
+            assert!(seen.insert(name.to_lowercase()), "{name} twice");
+            assert!(
+                crate::text::width(crate::text::Face::R17, name) < 400.,
+                "{name}"
+            );
+        }
+    }
 }
